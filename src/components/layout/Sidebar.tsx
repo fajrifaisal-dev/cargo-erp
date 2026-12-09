@@ -1,7 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   LayoutDashboard,
   FileText,
@@ -18,19 +19,105 @@ import {
   MapPin,
   ShieldCheck,
   X,
+  Crown,
+  Tag,
+  TrendingUp,
+  Clock,
+  Wallet,
+  BookOpen,
+  CheckSquare,
+  ListTree,
+  FileSpreadsheet,
+  ChevronDown,
+  ChevronRight,
+  Scale,
+  BarChart3,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { UserRole } from '@/types/database';
+import { PlanTier, UserRole } from '@/types/database';
 
-const operationalNav = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+interface NavItem {
+  name: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+  pro?: boolean;
+  matchPath?: string;
+  matchTab?: string;
+}
+
+const operationalStandardNav: NavItem[] = [
   { name: 'Resi Pengiriman (STT)', href: '/shipments', icon: FileText },
   { name: 'Daftar Muat (Manifest)', href: '/manifests', icon: Ship },
-  { name: 'Invoice Penagihan', href: '/invoices', icon: Receipt },
   { name: 'Data Member', href: '/members', icon: Users },
 ];
 
-const adminNav = [
+const operationalProNav: NavItem[] = [
+  { name: 'Master Tarif & Limit', href: '/pro/tariffs', icon: Tag, pro: true },
+  { name: 'HPP & Margin DM', href: '/pro/manifest-hpp', icon: TrendingUp, pro: true },
+];
+
+const financeStandardNav: NavItem[] = [
+  { name: 'Invoice Penagihan', href: '/invoices', icon: Receipt },
+];
+
+const financeProNav: NavItem[] = [
+  { name: 'Aging Piutang', href: '/pro/finance/aging', icon: Clock, pro: true },
+  { name: 'Approval HPP & PPh', href: '/pro/finance/hpp', icon: CheckSquare, pro: true },
+  { name: 'Kas/Bank & Beban', href: '/pro/finance/cashbook', icon: Wallet, pro: true },
+];
+
+const accountingProNav: NavItem[] = [
+  {
+    name: 'Master COA & Mapping',
+    href: '/pro/accounting/coa',
+    icon: ListTree,
+    pro: true,
+    matchPath: '/pro/accounting/coa',
+  },
+  {
+    name: 'Jurnal Umum & Memorial',
+    href: '/pro/accounting/ledger?tab=journal',
+    icon: FileSpreadsheet,
+    pro: true,
+    matchPath: '/pro/accounting/ledger',
+    matchTab: 'journal',
+  },
+  {
+    name: 'Buku Besar (GL)',
+    href: '/pro/accounting/ledger?tab=ledger',
+    icon: BookOpen,
+    pro: true,
+    matchPath: '/pro/accounting/ledger',
+    matchTab: 'ledger',
+  },
+  {
+    name: 'Laba Rugi (P&L)',
+    href: '/pro/finance/reports?tab=pnl',
+    icon: BarChart3,
+    pro: true,
+    matchPath: '/pro/finance/reports',
+    matchTab: 'pnl',
+  },
+  {
+    name: 'Neraca (Balance Sheet)',
+    href: '/pro/finance/reports?tab=balance',
+    icon: Scale,
+    pro: true,
+    matchPath: '/pro/finance/reports',
+    matchTab: 'balance',
+  },
+  {
+    name: 'Arus Kas & Tutup Buku',
+    href: '/pro/finance/reports?tab=cashflow',
+    icon: ArrowLeftRight,
+    pro: true,
+    matchPath: '/pro/finance/reports',
+    matchTab: 'cashflow',
+  },
+];
+
+const adminNav: NavItem[] = [
   { name: 'Daftar Ekspedisi', href: '/admin/expeditions', icon: Building2 },
   { name: 'User & Hak Akses', href: '/admin/users', icon: UserCog },
   { name: 'Master Wilayah', href: '/admin/regions', icon: MapPin },
@@ -46,7 +133,10 @@ interface SidebarProps {
   companyLogoUrl?: string | null;
   isMasterAdmin: boolean;
   userRole: UserRole | null;
+  planTier: PlanTier;
 }
+
+type GroupKey = 'ops' | 'finance' | 'accounting' | 'admin';
 
 export function Sidebar({
   collapsed,
@@ -57,20 +147,84 @@ export function Sidebar({
   companyLogoUrl,
   isMasterAdmin,
   userRole,
+  planTier,
 }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentTab = searchParams.get('tab') || '';
+
+  const [openGroups, setOpenGroups] = useState<Record<GroupKey, boolean>>({
+    ops: true,
+    finance: true,
+    accounting: true,
+    admin: false,
+  });
+
+  // Auto-expand the group containing the active route
+  useEffect(() => {
+    if (
+      pathname.startsWith('/shipments') ||
+      pathname.startsWith('/manifests') ||
+      pathname.startsWith('/members') ||
+      pathname.startsWith('/pro/tariffs') ||
+      pathname.startsWith('/pro/manifest-hpp')
+    ) {
+      setOpenGroups((prev) => ({ ...prev, ops: true }));
+    } else if (
+      pathname.startsWith('/invoices') ||
+      pathname.startsWith('/pro/finance/aging') ||
+      pathname.startsWith('/pro/finance/hpp') ||
+      pathname.startsWith('/pro/finance/cashbook')
+    ) {
+      setOpenGroups((prev) => ({ ...prev, finance: true }));
+    } else if (
+      pathname.startsWith('/pro/accounting') ||
+      pathname.startsWith('/pro/finance/reports')
+    ) {
+      setOpenGroups((prev) => ({ ...prev, accounting: true }));
+    } else if (
+      pathname.startsWith('/admin') ||
+      pathname.startsWith('/settings')
+    ) {
+      setOpenGroups((prev) => ({ ...prev, admin: true }));
+    }
+  }, [pathname]);
 
   if (pathname.includes('/print')) {
     return null;
   }
 
-  const renderNavItems = (items: typeof operationalNav) =>
-    items.map((item) => {
-      const isActive =
-        item.href === '/'
-          ? pathname === '/'
-          : pathname.startsWith(item.href);
+  const toggleGroup = (key: GroupKey) => {
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
+  const checkItemActive = (item: NavItem) => {
+    if (item.matchPath) {
+      if (!pathname.startsWith(item.matchPath)) return false;
+      if (!item.matchTab) return true;
+      if (item.matchPath === '/pro/accounting/ledger') {
+        const eff = currentTab || 'ledger';
+        if (item.matchTab === 'journal') {
+          return eff === 'journal' || eff === 'memorial';
+        }
+        return eff === item.matchTab;
+      }
+      if (item.matchPath === '/pro/finance/reports') {
+        const eff = currentTab || 'pnl';
+        if (item.matchTab === 'cashflow') {
+          return eff === 'cashflow' || eff === 'closing';
+        }
+        return eff === item.matchTab;
+      }
+      return currentTab === item.matchTab;
+    }
+    if (item.href === '/') return pathname === '/';
+    return pathname.startsWith(item.href);
+  };
+
+  const renderNavItems = (items: NavItem[]) =>
+    items.map((item) => {
+      const isActive = checkItemActive(item);
       return (
         <Link
           key={item.name}
@@ -78,7 +232,7 @@ export function Sidebar({
           onClick={onCloseMobile}
           title={collapsed ? item.name : undefined}
           className={cn(
-            'flex items-center gap-2.5 px-2.5 py-2.5 md:py-2 text-xs font-semibold rounded-xl transition-colors',
+            'flex items-center gap-2.5 px-2.5 py-2 text-xs font-semibold rounded-lg transition-colors',
             collapsed && 'md:justify-center md:px-0 md:w-10 md:mx-auto',
             isActive
               ? 'bg-brand-soft text-brand border border-brand-soft'
@@ -104,9 +258,47 @@ export function Sidebar({
               Lihat
             </span>
           )}
+          {item.pro && (
+            <span
+              className={cn(
+                'text-[8px] px-1.5 py-0.5 rounded bg-slate-900 text-amber-400 font-extrabold',
+                collapsed && 'md:hidden'
+              )}
+            >
+              PRO
+            </span>
+          )}
         </Link>
       );
     });
+
+  const renderGroupHeader = (
+    key: GroupKey,
+    label: string,
+    isProGroup = false
+  ) => (
+    <button
+      type="button"
+      onClick={() => toggleGroup(key)}
+      className={cn(
+        'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-colors',
+        isProGroup
+          ? 'text-amber-700 hover:bg-amber-50/70'
+          : 'text-slate-500 hover:bg-slate-100',
+        collapsed && 'md:hidden'
+      )}
+    >
+      <span className="flex items-center gap-1.5">
+        {isProGroup && <Crown className="w-3 h-3 text-amber-600" />}
+        {label}
+      </span>
+      {openGroups[key] ? (
+        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+      ) : (
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+      )}
+    </button>
+  );
 
   return (
     <>
@@ -126,8 +318,8 @@ export function Sidebar({
           collapsed ? 'md:w-[72px]' : 'md:w-64'
         )}
       >
-        <div className="overflow-y-auto">
-          {/* Brand Header (56px matching Topbar) */}
+        <div className="overflow-y-auto flex-1">
+          {/* Brand Header */}
           <div className="h-14 px-3.5 flex items-center justify-between border-b border-slate-200">
             <Link
               href="/"
@@ -180,7 +372,6 @@ export function Sidebar({
             )}
           </div>
 
-          {/* Expand button when collapsed (desktop only) */}
           {collapsed && (
             <div className="hidden md:flex px-3 pt-3 justify-center">
               <button
@@ -195,7 +386,7 @@ export function Sidebar({
           )}
 
           {/* Quick Action Button */}
-          <div className="p-3">
+          <div className="p-3 pb-2">
             <Link
               href="/shipments/new"
               onClick={onCloseMobile}
@@ -210,48 +401,70 @@ export function Sidebar({
             </Link>
           </div>
 
-          {/* Navigation Links: Operasional */}
-          <nav className="px-3 space-y-1 pb-4">
-            <div
-              className={cn(
-                'px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider',
-                collapsed && 'md:hidden'
-              )}
-            >
-              Menu Operasional
+          {/* Navigation Links: Collapsible Business Modules */}
+          <nav className="px-3 space-y-2 pb-4">
+            {/* Top-Level Dashboard */}
+            <div className="space-y-0.5">
+              {renderNavItems([
+                { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+              ])}
             </div>
-            {renderNavItems(operationalNav)}
 
-            {/* Admin Section (Master Admin only) */}
-            {isMasterAdmin && (
-              <div className="pt-3 mt-3 border-t border-slate-100">
-                <div
-                  className={cn(
-                    'px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider',
-                    collapsed && 'md:hidden'
+            {/* 1. Operasional */}
+            <div className="pt-1 border-t border-slate-100 space-y-0.5">
+              {renderGroupHeader('ops', 'Operasional')}
+              {(openGroups.ops || collapsed) && (
+                <div className="space-y-0.5">
+                  {renderNavItems(
+                    planTier === 'pro'
+                      ? [...operationalStandardNav, ...operationalProNav]
+                      : operationalStandardNav
                   )}
-                >
-                  Master Admin
                 </div>
-                <div className="space-y-1">{renderNavItems(adminNav)}</div>
+              )}
+            </div>
+
+            {/* 2. Keuangan (Cash, AR & AP) */}
+            <div className="pt-1 border-t border-slate-100 space-y-0.5">
+              {renderGroupHeader('finance', 'Keuangan (AR / AP)')}
+              {(openGroups.finance || collapsed) && (
+                <div className="space-y-0.5">
+                  {renderNavItems(
+                    planTier === 'pro'
+                      ? [...financeStandardNav, ...financeProNav]
+                      : financeStandardNav
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Akuntansi (General Ledger) — Pro Only */}
+            {planTier === 'pro' && (
+              <div className="pt-1 border-t border-slate-200 space-y-0.5">
+                {renderGroupHeader('accounting', 'Akuntansi (GL)', true)}
+                {(openGroups.accounting || collapsed) && (
+                  <div className="space-y-0.5">
+                    {renderNavItems(accountingProNav)}
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Security & Account */}
-            <div className="pt-3 mt-3 border-t border-slate-100">
-              <div
-                className={cn(
-                  'px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider',
-                  collapsed && 'md:hidden'
+            {/* 4. Master Admin */}
+            {isMasterAdmin && (
+              <div className="pt-1 border-t border-slate-100 space-y-0.5">
+                {renderGroupHeader('admin', 'Master Admin')}
+                {(openGroups.admin || collapsed) && (
+                  <div className="space-y-0.5">{renderNavItems(adminNav)}</div>
                 )}
-              >
-                Akun Saya
               </div>
-              <div className="space-y-1">
-                {renderNavItems([
-                  { name: 'Profil & 2FA', href: '/account', icon: ShieldCheck },
-                ])}
-              </div>
+            )}
+
+            {/* Akun Saya */}
+            <div className="pt-1 border-t border-slate-100 space-y-0.5">
+              {renderNavItems([
+                { name: 'Profil & 2FA', href: '/account', icon: ShieldCheck },
+              ])}
             </div>
           </nav>
         </div>
@@ -275,9 +488,9 @@ export function Sidebar({
           >
             <span className="flex items-center gap-1.5 font-medium text-slate-600 truncate">
               <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
-              <span className="truncate">RLS & Auth Active</span>
+              <span className="truncate">RLS &amp; Auth Active</span>
             </span>
-            <span className="font-mono text-[10px] text-slate-400">v2.6</span>
+            <span className="font-mono text-[10px] text-slate-400">v2.7</span>
           </div>
         </div>
       </aside>

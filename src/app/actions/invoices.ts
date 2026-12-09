@@ -8,8 +8,10 @@ import {
   computeValidatedInvoiceTotal,
   sanitizeNonNegativeAmount,
 } from '@/lib/security-rules';
+import { getCompanyMappingLookup, insertIdempotentJournal } from './pro-accounting';
 import { Invoice } from '@/types/database';
 
+/* Server Action [GET]: Mengambil daftar Invoice penagihan milik tenant aktif (relasi member & shipments) dengan filter status, tanggal, dan nomor faktur untuk /invoices. */
 export async function getInvoices(options?: {
   search?: string;
   status?: string;
@@ -55,6 +57,7 @@ export async function getInvoices(options?: {
   return data as Invoice[];
 }
 
+/* Server Action [GET]: Mengambil detail 1 Invoice beserta data perusahaan, member, dan rincian STT/koli untuk halaman /invoices/[id] & cetak PDF tagihan. */
 export async function getInvoiceById(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -81,6 +84,7 @@ export async function getInvoiceById(id: string) {
   return data as Invoice;
 }
 
+/* Server Action [POST]: Membuat faktur penagihan baru (khusus Finance/Admin) dengan memvalidasi kepemilikan STT, menghitung subtotal/diskon/due_date TOP, dan mengikat STT ke invoice_id. */
 export async function createInvoice(payload: {
   member_id: string;
   shipment_ids: string[];
@@ -187,6 +191,7 @@ export async function createInvoice(payload: {
   return invoice;
 }
 
+/* Server Action [PATCH]: Mencatat pembayaran cicilan/pelunasan Invoice & bukti transfer; jika lunas semua STT otomatis 'Paid', dan khusus Mode Pro auto-posting jurnal Bank vs Piutang. */
 export async function updateInvoicePayment(payload: {
   invoiceId: string;
   paid_amount: number;
@@ -199,7 +204,7 @@ export async function updateInvoicePayment(payload: {
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('total_amount, paid_amount')
+    .select('invoice_number, total_amount, paid_amount')
     .eq('id', payload.invoiceId)
     .eq('company_id', auth.activeCompanyId)
     .single();
@@ -250,6 +255,39 @@ export async function updateInvoicePayment(payload: {
       .update({ payment_status: 'Paid' })
       .eq('invoice_id', payload.invoiceId)
       .eq('company_id', auth.activeCompanyId);
+  }
+
+  // Auto-post Double-Entry Payment Journal if tenant is in Versi Full Pro
+  const paymentDelta = newPaidAmount - Number(invoice.paid_amount || 0);
+  if (auth.isProPlan && paymentDelta > 0) {
+    try {
+      const { map, coaNames } = await getCompanyMappingLookup(auth.activeCompanyId);
+      const nameOf = (code: string) => coaNames[code] || `Akun ${code}`;
+      await insertIdempotentJournal({
+        companyId: auth.activeCompanyId,
+        userId: auth.userId,
+        entryDate: new Date().toISOString().slice(0, 10),
+        sourceType: 'Payment',
+        sourceId: null,
+        description: `Pembayaran Invoice ${invoice.invoice_number}`,
+        lines: [
+          {
+            account_code: map.invoice_payment_debit,
+            account_name: nameOf(map.invoice_payment_debit),
+            debit: paymentDelta,
+            credit: 0,
+          },
+          {
+            account_code: map.stt_ar_debit,
+            account_name: nameOf(map.stt_ar_debit),
+            debit: 0,
+            credit: paymentDelta,
+          },
+        ],
+      });
+    } catch (jErr) {
+      console.warn('[updateInvoicePayment.autoJournal]', jErr);
+    }
   }
 
   revalidatePath(`/invoices/${payload.invoiceId}`);

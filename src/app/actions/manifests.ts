@@ -22,6 +22,7 @@ interface RawManifestRow extends Omit<ManifestShipment, 'shipments'> {
   }>;
 }
 
+/* Server Action [GET]: Mengambil daftar Manifest (DM) milik tenant aktif untuk halaman /manifests beserta agregasi total STT, koli, berat aktual, dan CBM. */
 export async function getManifests(options?: {
   search?: string;
   status?: string;
@@ -97,6 +98,7 @@ export async function getManifests(options?: {
   });
 }
 
+/* Server Action [GET]: Mengambil detail 1 Manifest beserta seluruh STT, member, dan item koli di dalamnya untuk halaman /manifests/[id] & cetak DM. */
 export async function getManifestById(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -122,6 +124,7 @@ export async function getManifestById(id: string) {
   return data as ManifestShipment;
 }
 
+/* Server Action [POST]: Membuat dokumen Manifest (DM) baru ke tabel manifest_shipments dengan status awal 'Transit'. */
 export async function createManifest(payload: {
   manifest_number: string;
   vendor_name: string;
@@ -165,6 +168,7 @@ export async function createManifest(payload: {
   return data as ManifestShipment;
 }
 
+/* Server Action [PATCH]: Memasukkan banyak STT terpilih ke dalam 1 Manifest (AssignShipmentsModal) dan otomatis mengubah status STT menjadi 'Muat Kapal'. */
 export async function assignShipmentsToManifest(
   manifestId: string,
   shipmentIds: string[]
@@ -196,6 +200,7 @@ export async function assignShipmentsToManifest(
   revalidatePath('/shipments');
 }
 
+/* Server Action [PATCH]: Mengeluarkan 1 STT dari Manifest (manifest_id = null) dan mengembalikan status STT ke 'Pending'. */
 export async function removeShipmentFromManifest(
   shipmentId: string,
   manifestId: string
@@ -227,6 +232,7 @@ export async function removeShipmentFromManifest(
   revalidatePath('/shipments');
 }
 
+/* Server Action [PATCH]: Memperbarui status Manifest (Transit/Arrived/Completed); jika 'Arrived', semua STT di dalamnya otomatis berubah ke 'Tiba Pelabuhan'. */
 export async function updateManifestStatus(
   manifestId: string,
   status: 'Transit' | 'Arrived' | 'Completed'

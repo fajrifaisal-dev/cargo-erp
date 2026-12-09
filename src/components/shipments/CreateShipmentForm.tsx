@@ -10,9 +10,18 @@ import {
   Save,
   ArrowLeft,
   RotateCcw,
+  Tag,
+  ShieldAlert,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 import { Member, Shipment } from '@/types/database';
 import { createShipment, updateShipment } from '@/app/actions/shipments';
+import {
+  checkMemberCreditLimit,
+  lookupTariffForRoute,
+} from '@/app/actions/pro-tariffs';
+import { CreditLimitCheck } from '@/lib/pro-finance-calc';
 import {
   calculateVolumetricKg,
   calculateCBM,
@@ -30,6 +39,7 @@ interface CreateShipmentFormProps {
   regions?: IndonesiaCity[];
   initialData?: Shipment;
   tenantPrefix?: string;
+  isProPlan?: boolean;
 }
 
 interface ItemRow {
@@ -50,6 +60,7 @@ export function CreateShipmentForm({
   regions,
   initialData,
   tenantPrefix = 'GT',
+  isProPlan = false,
 }: CreateShipmentFormProps) {
   const router = useRouter();
   const isEdit = Boolean(initialData);
@@ -159,6 +170,15 @@ export function CreateShipmentForm({
   );
   const [showAllItems, setShowAllItems] = useState(false);
   const [autoCalculate, setAutoCalculate] = useState(!isEdit);
+
+  // Pro-only helpers (tidak aktif di mode Standard)
+  const [tariffLookupLoading, setTariffLookupLoading] = useState(false);
+  const [tariffFeedback, setTariffFeedback] = useState<{
+    type: 'success' | 'info';
+    message: string;
+  } | null>(null);
+  const [creditCheck, setCreditCheck] = useState<CreditLimitCheck | null>(null);
+  const [creditCheckLoading, setCreditCheckLoading] = useState(false);
 
   const memberOptions = useMemo(
     () =>
@@ -365,6 +385,83 @@ export function CreateShipmentForm({
     Number(packingCost || 0) +
     effectiveInsuranceCost +
     Number(otherCost || 0);
+
+  /* Khusus Mode Pro: cek limit piutang member secara live saat memilih member & tipe pembayaran Invoice */
+  useEffect(() => {
+    if (!isProPlan || !memberId || paymentType !== 'Invoice') {
+      setCreditCheck(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setCreditCheckLoading(true);
+      try {
+        const res = await checkMemberCreditLimit(memberId, totalBill);
+        if (!cancelled) setCreditCheck(res);
+      } catch {
+        if (!cancelled) setCreditCheck(null);
+      } finally {
+        if (!cancelled) setCreditCheckLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isProPlan, memberId, paymentType, totalBill]);
+
+  /* Khusus Mode Pro: ambil tarif rute terbaik (khusus member dulu, lalu umum) dan terapkan ke Tarif Satuan */
+  const handleApplyMasterTariff = async () => {
+    if (!isProPlan) return;
+    if (!originCity.trim() || !destinationCity.trim()) {
+      setTariffFeedback({
+        type: 'info',
+        message: 'Isi Kota Asal dan Kota Tujuan terlebih dahulu.',
+      });
+      return;
+    }
+    setTariffLookupLoading(true);
+    setTariffFeedback(null);
+    try {
+      const match = await lookupTariffForRoute({
+        origin_city: originCity,
+        destination_city: destinationCity,
+        member_id: memberId || null,
+      });
+      if (!match) {
+        setTariffFeedback({
+          type: 'info',
+          message: `Belum ada Master Tarif untuk rute ${originCity} → ${destinationCity}.`,
+        });
+        return;
+      }
+      const nextRate =
+        chargeableType === 'Volume' && Number(match.rate_per_cbm) > 0
+          ? Number(match.rate_per_cbm)
+          : Number(match.rate_per_kg);
+      if (nextRate > 0) {
+        setRatePerUnit(nextRate);
+        setAutoCalculate(true);
+      }
+      const scopeLabel = match.member
+        ? `Tarif Khusus ${match.member.name}`
+        : 'Tarif Umum';
+      setTariffFeedback({
+        type: 'success',
+        message: `${scopeLabel} diterapkan: ${formatRupiah(nextRate)}/${
+          chargeableType === 'Volume' ? 'CBM' : 'Kg'
+        }${match.min_charge_kg > 0 ? ` • Min ${match.min_charge_kg} Kg` : ''}`,
+      });
+    } catch {
+      setTariffFeedback({
+        type: 'info',
+        message: 'Gagal memuat Master Tarif. Coba lagi.',
+      });
+    } finally {
+      setTariffLookupLoading(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1066,7 +1163,22 @@ export function CreateShipmentForm({
               Kalkulasi otomatis: <span className="font-mono font-semibold text-gray-700">{suggestedShipping.formula} = {formatRupiah(suggestedShipping.cost)}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isProPlan && (
+              <button
+                type="button"
+                onClick={handleApplyMasterTariff}
+                disabled={tariffLookupLoading}
+                className="flex items-center gap-1.5 px-3 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold transition-colors disabled:opacity-50"
+              >
+                {tariffLookupLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Tag className="w-3.5 h-3.5" />
+                )}
+                <span>Terapkan Master Tarif</span>
+              </button>
+            )}
             <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
               <input
                 type="checkbox"
@@ -1086,6 +1198,25 @@ export function CreateShipmentForm({
             </button>
           </div>
         </div>
+
+        {isProPlan && tariffFeedback && (
+          <div
+            className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+              tariffFeedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-200 text-amber-800'
+            }`}
+          >
+            <span>{tariffFeedback.message}</span>
+            <button
+              type="button"
+              onClick={() => setTariffFeedback(null)}
+              className="text-[11px] font-bold underline"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-3">
           <div>
@@ -1196,6 +1327,58 @@ export function CreateShipmentForm({
             />
           </div>
         </div>
+
+        {isProPlan && memberId && paymentType === 'Invoice' && (
+          <div className="pt-1">
+            {creditCheckLoading && !creditCheck ? (
+              <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Memeriksa plafon kredit member...</span>
+              </div>
+            ) : creditCheck ? (
+              creditCheck.creditLimit <= 0 ? (
+                <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>Kontrol Kredit Pro:</strong> Plafon kredit member belum dibatasi (Unlimited).
+                  </span>
+                  <span className="font-mono">
+                    Unpaid Saat Ini: <strong>{formatRupiah(creditCheck.currentUnpaid)}</strong>
+                  </span>
+                </div>
+              ) : creditCheck.exceeded ? (
+                <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold">
+                    <ShieldAlert className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                    <span>
+                      Peringatan Plafon Kredit: Proyeksi piutang melebihi limit!
+                    </span>
+                  </div>
+                  <div className="font-mono text-[11px] flex flex-wrap gap-3">
+                    <span>Limit: {formatRupiah(creditCheck.creditLimit)}</span>
+                    <span>Unpaid: {formatRupiah(creditCheck.currentUnpaid)}</span>
+                    <span className="font-bold text-rose-700">
+                      Proyeksi: {formatRupiah(creditCheck.projectedBalance)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Plafon Kredit Aman</span>
+                  </div>
+                  <div className="font-mono flex flex-wrap gap-3">
+                    <span>Limit: {formatRupiah(creditCheck.creditLimit)}</span>
+                    <span>Unpaid: {formatRupiah(creditCheck.currentUnpaid)}</span>
+                    <span className="font-bold">
+                      Sisa: {formatRupiah(Math.max(0, creditCheck.creditLimit - creditCheck.projectedBalance))}
+                    </span>
+                  </div>
+                </div>
+              )
+            ) : null}
+          </div>
+        )}
 
         <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">

@@ -67,6 +67,7 @@ export default async function RootLayout({
           userRole={auth?.activeRole || null}
           isMasterAdmin={Boolean(auth?.isMasterAdmin)}
           mfaEnabled={Boolean(auth?.mfaEnabled)}
+          planTier={auth?.activePlanTier || 'standard'}
         >
           {children}
         </AppShell>

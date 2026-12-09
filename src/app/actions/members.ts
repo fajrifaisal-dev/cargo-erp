@@ -6,6 +6,7 @@ import { formatSupabaseError, safeActionErrorMessage } from '@/lib/utils';
 import { requireTenantAccess } from '@/lib/auth';
 import { Member } from '@/types/database';
 
+/* Server Action [GET]: Mengambil daftar seluruh Member korporat milik tenant aktif (diurutkan A-Z) untuk /members, form STT, dan dropdown Master Tarif. */
 export async function getMembers() {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -24,6 +25,7 @@ export async function getMembers() {
   return data as Member[];
 }
 
+/* Server Action [POST]: Menambahkan data Member korporat baru (beserta TOP hari & credit_limit) ke tabel members dengan sanitasi angka non-negatif. */
 export async function createMember(payload: {
   name: string;
   phone?: string;
@@ -61,6 +63,7 @@ export async function createMember(payload: {
   return data;
 }
 
+/* Server Action [PUT]: Memperbarui profil, TOP, dan plafon kredit Member berdasarkan ID dengan proteksi isolasi company_id tenant aktif. */
 export async function updateMember(
   id: string,
   payload: {

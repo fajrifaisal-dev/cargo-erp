@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Company, UserRole } from '@/types/database';
+import { Company, PlanTier, UserRole } from '@/types/database';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 
@@ -17,6 +17,7 @@ interface AppShellProps {
   userRole: UserRole | null;
   isMasterAdmin: boolean;
   mfaEnabled: boolean;
+  planTier: PlanTier;
 }
 
 export function AppShell({
@@ -30,6 +31,7 @@ export function AppShell({
   userRole,
   isMasterAdmin,
   mfaEnabled,
+  planTier,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -51,17 +53,20 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex w-full overflow-x-hidden bg-[#F8FAFC] text-[#111827]">
-      <Sidebar
-        collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed((prev) => !prev)}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-        companyName={companyName}
-        companyLogoUrl={companyLogoUrl}
-        isMasterAdmin={isMasterAdmin}
-        userRole={userRole}
-      />
+    <div className="min-h-screen flex w-full overflow-x-clip bg-[#F8FAFC] text-[#111827]">
+      <Suspense fallback={null}>
+        <Sidebar
+          collapsed={collapsed}
+          onToggleCollapse={() => setCollapsed((prev) => !prev)}
+          mobileOpen={mobileOpen}
+          onCloseMobile={() => setMobileOpen(false)}
+          companyName={companyName}
+          companyLogoUrl={companyLogoUrl}
+          isMasterAdmin={isMasterAdmin}
+          userRole={userRole}
+          planTier={planTier}
+        />
+      </Suspense>
       <div className="flex-1 flex flex-col min-w-0">
         <Header
           onToggleSidebar={() => setCollapsed((prev) => !prev)}
@@ -73,6 +78,7 @@ export function AppShell({
           userRole={userRole}
           isMasterAdmin={isMasterAdmin}
           mfaEnabled={mfaEnabled}
+          planTier={planTier}
         />
         <main className="flex-1 min-w-0 overflow-y-auto">{children}</main>
       </div>

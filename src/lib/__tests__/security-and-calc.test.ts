@@ -29,6 +29,15 @@ import {
   sanitizeExcelCell,
   validateProofUploadMetadata,
 } from '../report-filters';
+import {
+  aggregateAccountBalances,
+  calculateManifestMargin,
+  classifyAgingBucket,
+  computeLedgerRunningBalance,
+  computeProfitAndLoss,
+  evaluateMemberCreditLimit,
+  validateJournalBalance,
+} from '../pro-finance-calc';
 
 describe('Cargo Calculations & Tenant Formatting', () => {
   it('calculates volumetric weight (P x L x T / 4000)', () => {
@@ -267,5 +276,94 @@ describe('Excel Export Sanitization & Payment Proof Upload Security', () => {
       isSafeTenantProofPath('comp-1/inv-1/../../secret.png', 'comp-1', 'inv-1'),
       false
     );
+  });
+});
+
+describe('Pro Modules: Credit Limit, Manifest HPP Margin, Aging & Double-Entry GL', () => {
+  it('evaluates member credit limit accurately', () => {
+    const safe = evaluateMemberCreditLimit(20_000_000, 10_000_000, 5_000_000);
+    assert.equal(safe.exceeded, false);
+    assert.equal(safe.projectedBalance, 15_000_000);
+
+    const over = evaluateMemberCreditLimit(20_000_000, 16_000_000, 5_000_000);
+    assert.equal(over.exceeded, true);
+    assert.equal(over.projectedBalance, 21_000_000);
+  });
+
+  it('calculates manifest gross profit and margin percentage', () => {
+    const res = calculateManifestMargin(10_000_000, 6_500_000);
+    assert.equal(res.grossProfit, 3_500_000);
+    assert.equal(res.marginPercent, 35);
+  });
+
+  it('classifies invoice aging buckets correctly', () => {
+    const ref = new Date('2026-12-09');
+    assert.equal(classifyAgingBucket('2026-12-15', ref).bucket, 'current');
+    assert.equal(classifyAgingBucket('2026-11-25', ref).bucket, '1_30');
+    assert.equal(classifyAgingBucket('2026-10-20', ref).bucket, '31_60');
+    assert.equal(classifyAgingBucket('2026-09-25', ref).bucket, '61_90');
+    assert.equal(classifyAgingBucket('2026-08-01', ref).bucket, 'over_90');
+  });
+
+  it('enforces balanced double-entry journal lines and computes P&L separating COGS vs OpEx', () => {
+    const balanced = validateJournalBalance([
+      { debit: 2_500_000, credit: 0 },
+      { debit: 0, credit: 2_500_000 },
+    ]);
+    assert.equal(balanced.balanced, true);
+
+    const unbalanced = validateJournalBalance([
+      { debit: 2_500_000, credit: 0 },
+      { debit: 0, credit: 2_000_000 },
+    ]);
+    assert.equal(unbalanced.balanced, false);
+
+    const pnl = computeProfitAndLoss(50_000_000, 30_000_000, 8_000_000);
+    assert.equal(pnl.grossProfit, 20_000_000);
+    assert.equal(pnl.netProfit, 12_000_000);
+    assert.equal(pnl.grossMarginPct, 40);
+    assert.equal(pnl.netMarginPct, 24);
+  });
+
+  it('computes General Ledger running balance & guarantees balanced Balance Sheet from journal lines', () => {
+    const ledger = computeLedgerRunningBalance(
+      [
+        {
+          id: '1',
+          entryDate: '2026-12-01',
+          entryNumber: 'JRN-1',
+          sourceType: 'STT',
+          description: 'STT Cash',
+          debit: 5_000_000,
+          credit: 0,
+        },
+        {
+          id: '2',
+          entryDate: '2026-12-02',
+          entryNumber: 'JRN-2',
+          sourceType: 'CashOut',
+          description: 'Sewa Gudang',
+          debit: 0,
+          credit: 1_500_000,
+        },
+      ],
+      'Debit'
+    );
+    assert.equal(ledger.rows[0].runningBalance, 5_000_000);
+    assert.equal(ledger.rows[1].runningBalance, 3_500_000);
+    assert.equal(ledger.closingBalance, 3_500_000);
+
+    const balances = aggregateAccountBalances(
+      [
+        { account_code: '1101', debit: 5_000_000, credit: 0 },
+        { account_code: '4101', debit: 0, credit: 5_000_000 },
+        { account_code: '6102', debit: 1_500_000, credit: 0 },
+        { account_code: '1101', debit: 0, credit: 1_500_000 },
+      ],
+      { '1101': 'Debit', '4101': 'Credit', '6102': 'Debit' }
+    );
+    const totalAssets = balances['1101']; // 3.5M
+    const netProfit = balances['4101'] - balances['6102']; // 5M - 1.5M = 3.5M
+    assert.equal(totalAssets, netProfit);
   });
 });

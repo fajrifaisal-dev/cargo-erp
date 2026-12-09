@@ -1,0 +1,2 @@
+NEXT_PUBLIC_SUPABASE_URL=https://ketbzoyylzsiqjwsqoeg.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_4gWxnv2QwH8prJ7YzoaNhQ_t1iXyjR

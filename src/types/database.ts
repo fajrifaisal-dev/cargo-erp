@@ -1,3 +1,5 @@
+export type PlanTier = 'standard' | 'pro';
+
 export interface Company {
   id: string;
   name: string;
@@ -8,6 +10,8 @@ export interface Company {
   bank_account: string | null;
   brand_color: string | null;
   brand_accent: string | null;
+  plan_tier?: PlanTier;
+  pro_activated_at?: string | null;
   created_at: string;
 }
 
@@ -32,6 +36,13 @@ export interface ManifestShipment {
   departure_date: string;
   vendor_cost: number;
   status: 'Transit' | 'Arrived' | 'Completed';
+  manifest_type?: string | null;
+  container_number?: string | null;
+  seal_number?: string | null;
+  driver_name?: string | null;
+  plate_number?: string | null;
+  etd?: string | null;
+  eta?: string | null;
   created_at: string;
   // Joins
   shipments_count?: number;
@@ -157,5 +168,173 @@ export interface Region {
   province: string;
   city: string;
   is_active: boolean;
+  created_at: string;
+}
+
+// ============================================================================
+// PRO MODULE TYPES (PLAN 1, PLAN 2, PLAN 4)
+// ============================================================================
+
+export interface Tariff {
+  id: string;
+  company_id: string;
+  member_id: string | null;
+  origin_city: string;
+  destination_city: string;
+  service_type: string;
+  transport_via: string;
+  rate_per_kg: number;
+  rate_per_cbm: number;
+  min_charge_kg: number;
+  estimated_days: string | null;
+  is_active: boolean;
+  created_at: string;
+  member?: { id: string; name: string } | null;
+}
+
+export type ManifestCostCategory =
+  | 'Freight Kapal'
+  | 'Uang Jalan'
+  | 'BBM & Tol'
+  | 'TKBM / Stuffing'
+  | 'Vendor 3PL'
+  | 'Handling'
+  | 'Lainnya';
+
+export type ManifestCostStatus = 'Draft' | 'Approved' | 'Paid';
+
+export interface ManifestCost {
+  id: string;
+  company_id: string;
+  manifest_id: string;
+  cost_category: ManifestCostCategory;
+  vendor_name: string | null;
+  description: string;
+  amount: number;
+  paid_amount: number;
+  approval_status: ManifestCostStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  paid_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  manifest?: {
+    id: string;
+    manifest_number: string;
+    destination_city: string;
+    vessel_name: string | null;
+    departure_date: string;
+  } | null;
+}
+
+export type AccountType =
+  | 'Asset'
+  | 'Liability'
+  | 'Equity'
+  | 'Revenue'
+  | 'COGS'
+  | 'Expense';
+
+export interface ChartOfAccount {
+  id: string;
+  company_id: string;
+  code: string;
+  name: string;
+  account_type: AccountType;
+  normal_balance: 'Debit' | 'Credit';
+  is_cash_bank: boolean;
+  is_active: boolean;
+  level?: number;
+  parent_code?: string | null;
+  is_postable?: boolean;
+  created_at: string;
+}
+
+export interface AccountMapping {
+  id: string;
+  company_id: string;
+  mapping_key: string;
+  label: string;
+  account_code: string;
+  updated_at: string;
+}
+
+export interface CashTransaction {
+  id: string;
+  company_id: string;
+  transaction_date: string;
+  transaction_type: 'CashIn' | 'CashOut';
+  cash_account_code: string;
+  contra_account_code: string;
+  category: string;
+  reference_number: string | null;
+  description: string;
+  amount: number;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface TaxWithholding {
+  id: string;
+  company_id: string;
+  invoice_id: string;
+  member_id: string;
+  certificate_number: string;
+  tax_date: string;
+  tax_type: string;
+  tax_rate: number;
+  base_amount: number;
+  withheld_amount: number;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  invoice?: { id: string; invoice_number: string; total_amount: number } | null;
+  member?: { id: string; name: string } | null;
+}
+
+export interface JournalEntry {
+  id: string;
+  company_id: string;
+  entry_number: string;
+  entry_date: string;
+  source_type:
+    | 'STT'
+    | 'Invoice'
+    | 'Payment'
+    | 'HPP'
+    | 'HPP_Payment'
+    | 'CashIn'
+    | 'CashOut'
+    | 'Tax'
+    | 'Memorial'
+    | 'Closing';
+  source_id: string | null;
+  description: string;
+  is_posted: boolean;
+  created_by: string | null;
+  created_at: string;
+  lines?: JournalLine[];
+}
+
+export interface JournalLine {
+  id: string;
+  journal_entry_id: string;
+  company_id: string;
+  account_code: string;
+  account_name: string;
+  debit: number;
+  credit: number;
+  memo: string | null;
+}
+
+export interface AccountingPeriod {
+  id: string;
+  company_id: string;
+  period_year: number;
+  period_month: number;
+  is_closed: boolean;
+  closed_by: string | null;
+  closed_at: string | null;
+  net_profit: number;
   created_at: string;
 }

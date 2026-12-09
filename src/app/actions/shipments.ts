@@ -16,8 +16,10 @@ import {
   sanitizeNonNegativeAmount as sanitizeNonNegative,
   sanitizeNonNegativeFloat as sanitizePositiveOrZeroFloat,
 } from '@/lib/security-rules';
+import { getCompanyMappingLookup, insertIdempotentJournal } from './pro-accounting';
 import { Shipment } from '@/types/database';
 
+/* Validasi keamanan nominal finansial & dimensi koli STT agar tidak ada nilai negatif atau NaN sebelum disimpan ke Supabase. */
 function validateShipmentFinancials(payload: CreateShipmentPayload) {
   sanitizeNonNegative(payload.rate_per_unit, 'Tarif per unit');
   sanitizeNonNegative(payload.shipping_cost, 'Ongkir utama');
@@ -87,6 +89,7 @@ interface GetShipmentsOptions {
   limit?: number;
 }
 
+/* Builder query Supabase untuk tabel shipments + relasi (company, member, manifest, invoice, items) beserta filter status, tanggal, pencarian, dan soft-delete. */
 function applyShipmentFilters(
   supabase: Awaited<ReturnType<typeof createClient>>,
   companyId: string,
@@ -142,6 +145,7 @@ function applyShipmentFilters(
   return query;
 }
 
+/* Server Action [GET]: Mengambil daftar resi STT milik tenant aktif untuk halaman /shipments & Dashboard, lengkap dengan fallback jika kolom deleted_at belum dimigrasi. */
 export async function getShipments(options?: GetShipmentsOptions) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -176,6 +180,7 @@ export async function getShipments(options?: GetShipmentsOptions) {
   return data as Shipment[];
 }
 
+/* Server Action [GET]: Mengambil detail 1 resi STT beserta item koli & relasinya berdasarkan ID (terproteksi isolasi company_id) untuk halaman /shipments/[id] & cetak PDF. */
 export async function getShipmentById(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -201,6 +206,7 @@ export async function getShipmentById(id: string) {
   return data as Shipment;
 }
 
+/* Menyusun objek record bersih untuk insert/update ke tabel shipments dengan sanitasi angka biaya & default status bayar. */
 function buildShipmentRecord(
   payload: CreateShipmentPayload,
   receiptNumber: string,
@@ -246,6 +252,7 @@ function buildShipmentRecord(
   };
 }
 
+/* Menyimpan/mengganti rincian koli ke tabel shipment_items secara batch (chunk 250 baris) agar aman untuk pengiriman ratusan koli sekaligus. */
 async function replaceShipmentItems(
   shipmentId: string,
   items: CreateShipmentPayload['items'],
@@ -288,6 +295,7 @@ async function replaceShipmentItems(
   }
 }
 
+/* Membuat nomor resi STT otomatis unik per tenant dengan format {PREFIX}-{URUT 4 DIGIT}-{DDMMYYYY} dan cek bentrok maksimal 5 kali. */
 async function generateTenantReceiptNumber(
   companyId: string,
   bookingDate?: string
@@ -328,6 +336,7 @@ async function generateTenantReceiptNumber(
   return `${prefix}-${fallbackRand}-${datePart}`;
 }
 
+/* Server Action [POST]: Menyimpan STT baru dari /shipments/new ke tabel shipments & shipment_items; khusus Mode Pro langsung auto-posting Jurnal Double-Entry (Kas/Piutang vs Pendapatan). */
 export async function createShipment(payload: CreateShipmentPayload) {
   const auth = await requireTenantAccess();
   validateShipmentFinancials(payload);
@@ -397,11 +406,70 @@ export async function createShipment(payload: CreateShipmentPayload) {
 
   await replaceShipmentItems(shipment.id, safePayload.items, false);
 
+  // Auto-post Double-Entry Journal if tenant is in Versi Full Pro
+  if (auth.isProPlan && Number(shipment.total_bill || 0) > 0) {
+    try {
+      const { map, coaNames } = await getCompanyMappingLookup(companyId);
+      const nameOf = (code: string) => coaNames[code] || `Akun ${code}`;
+      const total = Number(shipment.total_bill || 0);
+      const freight = Number(shipment.shipping_cost || 0);
+      const addon =
+        Number(shipment.packing_cost || 0) +
+        Number(shipment.insurance_cost || 0) +
+        Number(shipment.other_cost || 0);
+      const isCashPaid =
+        shipment.payment_type === 'Cash' && shipment.payment_status === 'Paid';
+      const debitCode = isCashPaid ? map.stt_cash_debit : map.stt_ar_debit;
+
+      const lines: Array<{
+        account_code: string;
+        account_name: string;
+        debit: number;
+        credit: number;
+      }> = [
+        {
+          account_code: debitCode,
+          account_name: nameOf(debitCode),
+          debit: total,
+          credit: 0,
+        },
+      ];
+      if (freight > 0) {
+        lines.push({
+          account_code: map.stt_freight_revenue,
+          account_name: nameOf(map.stt_freight_revenue),
+          debit: 0,
+          credit: freight,
+        });
+      }
+      if (addon > 0) {
+        lines.push({
+          account_code: map.stt_addon_revenue,
+          account_name: nameOf(map.stt_addon_revenue),
+          debit: 0,
+          credit: addon,
+        });
+      }
+      await insertIdempotentJournal({
+        companyId,
+        userId: auth.userId,
+        entryDate: shipment.booking_date || new Date().toISOString().slice(0, 10),
+        sourceType: 'STT',
+        sourceId: shipment.id,
+        description: `STT ${shipment.receipt_number} (${shipment.sender_name} → ${shipment.destination_city}) [${shipment.payment_type}]`,
+        lines,
+      });
+    } catch (jErr) {
+      console.warn('[createShipment.autoJournal]', jErr);
+    }
+  }
+
   revalidatePath('/shipments');
   revalidatePath('/');
   return shipment;
 }
 
+/* Server Action [PUT]: Memperbarui data STT & item koli dari /shipments/[id]/edit; hanya role Finance/Admin yang boleh mengubah payment_status. */
 export async function updateShipment(
   id: string,
   payload: CreateShipmentPayload
@@ -486,6 +554,7 @@ export async function updateShipment(
   return shipment;
 }
 
+/* Server Action [PATCH]: Memperbarui status operasional resi (Pending -> Muat Kapal -> Tiba Pelabuhan -> Diterima Cabang) beserta metadata POD (tanggal, penerima, foto). */
 export async function updateShipmentStatus(
   id: string,
   status: 'Pending' | 'Muat Kapal' | 'Tiba Pelabuhan' | 'Diterima Cabang',
@@ -527,6 +596,7 @@ export async function updateShipmentStatus(
   revalidatePath('/');
 }
 
+/* Server Action [PATCH]: Mengubah status pembayaran resi (Unpaid/Paid) khusus oleh role Finance atau Master Admin. */
 export async function updateShipmentPaymentStatus(
   id: string,
   status: 'Unpaid' | 'Paid'
@@ -554,6 +624,7 @@ export async function updateShipmentPaymentStatus(
   revalidatePath(`/shipments/${id}`);
 }
 
+/* Server Action [DELETE - Soft]: Memindahkan resi STT ke Tong Sampah dengan mengisi timestamp deleted_at tanpa menghapus data historis dari database. */
 export async function softDeleteShipment(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -580,6 +651,7 @@ export async function softDeleteShipment(id: string) {
   revalidatePath('/');
 }
 
+/* Server Action [PATCH]: Memulihkan resi STT dari Tong Sampah (mengosongkan deleted_at) agar aktif kembali di daftar resi. */
 export async function restoreShipment(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -606,6 +678,7 @@ export async function restoreShipment(id: string) {
   revalidatePath('/');
 }
 
+/* Server Action [DELETE - Hard]: Menghapus permanen resi STT dari tabel shipments (khusus aksi hapus permanen di Tong Sampah). */
 export async function deleteShipment(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();

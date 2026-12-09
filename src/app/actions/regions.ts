@@ -7,6 +7,7 @@ import { INDONESIA_CITIES, IndonesiaCity } from '@/lib/indonesia-regions';
 import { Region } from '@/types/database';
 import { formatSupabaseError, safeActionErrorMessage } from '@/lib/utils';
 
+/* Server Action [GET]: Mengambil daftar kota/kabupaten aktif dari tabel regions (fallback ke konstanta INDONESIA_CITIES jika tabel belum di-seed). */
 export async function getActiveRegions(): Promise<IndonesiaCity[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -23,6 +24,7 @@ export async function getActiveRegions(): Promise<IndonesiaCity[]> {
   return INDONESIA_CITIES;
 }
 
+/* Server Action [GET]: Mengambil seluruh data wilayah (aktif & nonaktif) beserta filter provinsi/pencarian untuk halaman /admin/regions. */
 export async function getRegionsForAdmin(options?: {
   search?: string;
   province?: string;
@@ -54,6 +56,7 @@ export async function getRegionsForAdmin(options?: {
   return { regions: (data || []) as Region[], tableReady: true };
 }
 
+/* Server Action [POST]: Menambahkan data kota/provinsi baru ke master tabel regions (khusus Master Admin). */
 export async function createRegion(payload: {
   province: string;
   city: string;
@@ -88,6 +91,7 @@ export async function createRegion(payload: {
   return data as Region;
 }
 
+/* Server Action [PATCH]: Mengaktifkan/menonaktifkan status kota pada dropdown form STT & Master Tarif (khusus Master Admin). */
 export async function toggleRegionStatus(
   id: string,
   isActive: boolean
@@ -114,6 +118,7 @@ export async function toggleRegionStatus(
   revalidatePath('/shipments/new');
 }
 
+/* Server Action [DELETE]: Menghapus data wilayah dari tabel regions (khusus Master Admin). */
 export async function deleteRegion(id: string): Promise<void> {
   await requireMasterAdmin();
   const supabase = await createClient();
@@ -133,6 +138,7 @@ export async function deleteRegion(id: string): Promise<void> {
   revalidatePath('/shipments/new');
 }
 
+/* Server Action [POST]: Melakukan sinkronisasi/seeding massal kota seluruh Indonesia secara batch (200 baris) ke tabel regions (khusus Master Admin). */
 export async function seedDefaultRegions(): Promise<{ inserted: number }> {
   await requireMasterAdmin();
   const supabase = await createClient();

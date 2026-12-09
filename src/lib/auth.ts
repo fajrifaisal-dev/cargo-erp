@@ -8,6 +8,7 @@ import {
 import {
   Company,
   CompanyMembership,
+  PlanTier,
   Profile,
   TenantRole,
   UserRole,
@@ -24,6 +25,8 @@ export interface AuthContext {
   allowedCompanies: Company[];
   activeCompanyId: string;
   activeCompany: Company | null;
+  activePlanTier: PlanTier;
+  isProPlan: boolean;
   activeRole: UserRole | null;
   needsMfaVerification: boolean;
   mfaEnabled: boolean;
@@ -33,10 +36,7 @@ export interface AuthContext {
   canManagePaymentStatus: boolean;
 }
 
-/**
- * Resolves the currently authenticated user, MFA status, tenant memberships,
- * active tenant context, and role-based permissions on the server.
- */
+/* Helper Auth Server: Memuat sesi user Supabase, status 2FA (MFA), daftar tenant yang diizinkan, tenant aktif dari cookie, tier paket (standard/pro), dan flag izin RBAC. */
 export async function getAuthContext(): Promise<AuthContext | null> {
   const supabase = await createClient();
   const {
@@ -98,6 +98,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   }
 
   const canManageInvoices = canRoleManageInvoices(activeRole);
+  const activePlanTier: PlanTier =
+    activeCompany?.plan_tier === 'pro' ? 'pro' : 'standard';
 
   return {
     userId: user.id,
@@ -108,6 +110,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     allowedCompanies,
     activeCompanyId,
     activeCompany,
+    activePlanTier,
+    isProPlan: activePlanTier === 'pro',
     activeRole,
     needsMfaVerification,
     mfaEnabled,
@@ -118,9 +122,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   };
 }
 
-/**
- * Ensures there is a verified authenticated session (and completed MFA if enabled).
- */
+/* Guard Auth: Memastikan pemanggil sudah login, lolos verifikasi 2FA (jika aktif), dan akun tidak dinonaktifkan Master Admin. */
 export async function requireAuth(): Promise<AuthContext> {
   const ctx = await getAuthContext();
   if (!ctx) {
@@ -135,9 +137,7 @@ export async function requireAuth(): Promise<AuthContext> {
   return ctx;
 }
 
-/**
- * Ensures the caller is Master Admin.
- */
+/* Guard Master Admin: Menolak request jika pemanggil bukan Master Admin (dipakai untuk manajemen ekspedisi, user, wilayah, dan sakelar Versi Pro). */
 export async function requireMasterAdmin(): Promise<AuthContext> {
   const ctx = await requireAuth();
   if (!ctx.isMasterAdmin) {
@@ -146,9 +146,7 @@ export async function requireMasterAdmin(): Promise<AuthContext> {
   return ctx;
 }
 
-/**
- * Ensures the caller has tenant access and belongs to Finance or Master Admin for invoice/payment operations.
- */
+/* Guard Finance/Invoice: Memastikan pemanggil memiliki akses tenant aktif dan ber-role Finance atau Master Admin (Marketing ditolak untuk ubah/bayar Invoice). */
 export async function requireInvoiceManager(): Promise<AuthContext> {
   const ctx = await requireAuth();
   if (!ctx.activeCompanyId || !ctx.activeRole) {
@@ -162,14 +160,34 @@ export async function requireInvoiceManager(): Promise<AuthContext> {
   return ctx;
 }
 
-/**
- * Ensures the caller has an active tenant membership (Master Admin, Finance, or Marketing).
- */
+/* Guard Tenant: Memastikan pemanggil memiliki akses ke perusahaan ekspedisi aktif (Master Admin, Finance, atau Marketing). */
 export async function requireTenantAccess(): Promise<AuthContext> {
   const ctx = await requireAuth();
   if (!ctx.activeCompanyId || !ctx.activeRole) {
     throw new Error(
       'Anda belum memiliki akses ke tenant ekspedisi mana pun. Hubungi Master Admin.'
+    );
+  }
+  return ctx;
+}
+
+/* Guard Versi Full Pro: Memastikan tenant aktif telah diaktifkan ke paket 'pro' oleh Master Admin sebelum mengakses fitur Pro. */
+export async function requireProPlan(): Promise<AuthContext> {
+  const ctx = await requireTenantAccess();
+  if (!ctx.isProPlan) {
+    throw new Error(
+      'Fitur ini hanya tersedia pada Versi Full Pro. Hubungi Master Admin untuk aktivasi.'
+    );
+  }
+  return ctx;
+}
+
+/* Guard Finance Pro: Memastikan tenant berada di Versi Full Pro sekaligus pemanggil ber-role Finance atau Master Admin untuk aksi approval, kas/bank, dan jurnal GL. */
+export async function requireProFinanceManager(): Promise<AuthContext> {
+  const ctx = await requireProPlan();
+  if (!ctx.canManageInvoices) {
+    throw new Error(
+      'Akses ditolak: fitur Keuangan Pro ini khusus untuk Role Finance atau Master Admin.'
     );
   }
   return ctx;

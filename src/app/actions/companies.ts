@@ -14,8 +14,9 @@ import {
   requireAuth,
   requireMasterAdmin,
 } from '@/lib/auth';
-import { Company } from '@/types/database';
+import { Company, PlanTier } from '@/types/database';
 
+/* Server Action [GET]: Mengecek kesehatan koneksi database Supabase secara ringan (1 baris dari tabel shipments). */
 export async function checkDatabaseStatus(): Promise<{ ok: boolean; error?: string }> {
   const supabase = await createClient();
   const { error } = await supabase.from('shipments').select('id').limit(1);
@@ -29,6 +30,7 @@ export async function checkDatabaseStatus(): Promise<{ ok: boolean; error?: stri
   return { ok: true };
 }
 
+/* Server Action [GET]: Mengambil daftar perusahaan ekspedisi yang boleh diakses oleh user yang sedang login. */
 export async function getCompanies(): Promise<Company[]> {
   const auth = await getAuthContext();
   if (!auth || auth.needsMfaVerification) {
@@ -37,6 +39,7 @@ export async function getCompanies(): Promise<Company[]> {
   return auth.allowedCompanies;
 }
 
+/* Server Action [GET]: Mengambil detail profil 1 perusahaan ekspedisi berdasarkan ID (divalidasi terhadap allowlist perusahaan user / Master Admin). */
 export async function getCompanyById(id: string): Promise<Company | null> {
   const auth = await requireAuth();
   const match = auth.allowedCompanies.find((c) => c.id === id);
@@ -58,6 +61,7 @@ export async function getCompanyById(id: string): Promise<Company | null> {
   return data as Company;
 }
 
+/* Server Action [GET]: Mengambil pengaturan perusahaan ekspedisi yang sedang aktif di sesi/cookie user saat ini. */
 export async function getCompanySettings(): Promise<Company | null> {
   const auth = await getAuthContext();
   if (!auth || auth.needsMfaVerification) {
@@ -66,6 +70,7 @@ export async function getCompanySettings(): Promise<Company | null> {
   return auth.activeCompany;
 }
 
+/* Server Action [POST]: Mengganti tenant ekspedisi aktif melalui cookie httpOnly (hanya untuk perusahaan yang diizinkan di allowlist user). */
 export async function setActiveCompany(companyId: string) {
   const auth = await requireAuth();
   const allowed =
@@ -84,6 +89,7 @@ export async function setActiveCompany(companyId: string) {
   revalidatePath('/', 'layout');
 }
 
+/* Server Action [POST]: Membuat tenant ekspedisi baru di tabel companies (khusus Master Admin) beserta slug & tema warna brand. */
 export async function createCompany(payload: {
   name: string;
   slug: string;
@@ -133,6 +139,7 @@ export async function createCompany(payload: {
   return data as Company;
 }
 
+/* Server Action [PUT]: Memperbarui profil, rekening bank, logo, dan warna brand perusahaan ekspedisi tertentu (khusus Master Admin). */
 export async function updateCompanyById(
   id: string,
   payload: Partial<Company>
@@ -181,11 +188,13 @@ export async function updateCompanyById(
   return data as Company;
 }
 
+/* Server Action [PUT]: Memperbarui pengaturan perusahaan ekspedisi yang sedang aktif melalui halaman /settings (khusus Master Admin). */
 export async function updateCompanySettings(payload: Partial<Company>) {
   const auth = await requireMasterAdmin();
   return updateCompanyById(auth.activeCompanyId || DEFAULT_COMPANY_ID, payload);
 }
 
+/* Server Action [DELETE]: Menghapus tenant ekspedisi dari tabel companies (khusus Master Admin) dan membersihkan cookie jika tenant tersebut sedang aktif. */
 export async function deleteCompany(id: string) {
   const auth = await requireMasterAdmin();
   const supabase = await createClient();
@@ -210,4 +219,56 @@ export async function deleteCompany(id: string) {
 
   revalidatePath('/admin/expeditions');
   revalidatePath('/', 'layout');
+}
+
+/* Server Action [PATCH]: Sakelar Versi Full Pro (standard <-> pro) khusus Master Admin; saat diaktifkan ke 'pro', otomatis men-seed Master COA 4-Level & 11 Account Mapping via RPC Supabase. */
+export async function toggleCompanyPlanTier(
+  companyId: string,
+  tier: PlanTier
+): Promise<{ ok: boolean; plan_tier?: PlanTier; error?: string }> {
+  await requireMasterAdmin();
+  const supabase = await createClient();
+
+  const updatePayload: Record<string, unknown> = {
+    plan_tier: tier,
+  };
+  if (tier === 'pro') {
+    updatePayload.pro_activated_at = new Date().toISOString();
+  }
+
+  const { error } = await supabase
+    .from('companies')
+    .update(updatePayload)
+    .eq('id', companyId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: safeActionErrorMessage(
+        'toggleCompanyPlanTier',
+        error,
+        'Gagal mengubah versi paket. Pastikan migrasi SQL Pro sudah dijalankan di Supabase.'
+      ),
+    };
+  }
+
+  if (tier === 'pro') {
+    const { error: coaErr } = await supabase.rpc('seed_default_coa', {
+      target_company_id: companyId,
+    });
+    if (coaErr) {
+      console.warn('[toggleCompanyPlanTier] seed_default_coa warning:', formatSupabaseError(coaErr));
+    }
+    const { error: mapErr } = await supabase.rpc('seed_default_account_mappings', {
+      target_company_id: companyId,
+    });
+    if (mapErr) {
+      console.warn('[toggleCompanyPlanTier] seed_default_account_mappings warning:', formatSupabaseError(mapErr));
+    }
+  }
+
+  revalidatePath('/', 'layout');
+  revalidatePath('/admin/expeditions');
+  revalidatePath('/settings');
+  return { ok: true, plan_tier: tier };
 }

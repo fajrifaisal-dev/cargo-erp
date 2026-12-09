@@ -13,6 +13,7 @@ export interface BootstrapStatus {
   hasMasterAdmin: boolean;
 }
 
+/* Server Action [GET]: Mengecek status kesiapan setup awal sistem (kunci admin server, tabel profiles, dan ketersediaan akun Master Admin pertama). */
 export async function getBootstrapStatus(): Promise<BootstrapStatus> {
   const adminKeyReady = hasAdminKey();
   if (!adminKeyReady) {
@@ -52,6 +53,7 @@ export async function getBootstrapStatus(): Promise<BootstrapStatus> {
   }
 }
 
+/* Server Action [POST]: Membuat akun Master Admin pertama saat instalasi baru (hanya bisa berjalan jika belum ada Master Admin di tabel profiles). */
 export async function bootstrapMasterAdmin(payload: {
   username: string;
   email: string;
@@ -154,6 +156,7 @@ export async function bootstrapMasterAdmin(payload: {
   return {};
 }
 
+/* Server Action [POST]: Memproses login menggunakan Username atau Email + Password, memvalidasi status aktif akun, lalu mengecek apakah user wajib verifikasi 2FA (TOTP). */
 export async function loginWithIdentifier(payload: {
   identifier: string;
   password: string;

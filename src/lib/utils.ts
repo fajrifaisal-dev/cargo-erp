@@ -1,10 +1,12 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
+/* Menggabungkan class Tailwind secara aman dengan resolusi konflik (clsx + tailwind-merge). */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/* Memformat angka menjadi string mata uang Rupiah Indonesia tanpa desimal (contoh: Rp 1.500.000). */
 export function formatRupiah(amount: number | null | undefined): string {
   if (amount === null || amount === undefined || isNaN(amount)) return "Rp 0";
   return new Intl.NumberFormat("id-ID", {
@@ -15,6 +17,7 @@ export function formatRupiah(amount: number | null | undefined): string {
   }).format(amount);
 }
 
+/* Memformat tanggal ISO menjadi format panjang Bahasa Indonesia (contoh: 9 Desember 2026). */
 export function formatDateIndo(dateStr: string | null | undefined): string {
   if (!dateStr) return "-";
   const date = new Date(dateStr);
@@ -26,16 +29,19 @@ export function formatDateIndo(dateStr: string | null | undefined): string {
   }).format(date);
 }
 
+/* Menghitung berat volumetrik standar kargo laut/darat: (Panjang x Lebar x Tinggi cm) / 4000 = Kg. */
 export function calculateVolumetricKg(p: number, l: number, t: number): number {
   if (!p || !l || !t) return 0;
   return Number(((p * l * t) / 4000).toFixed(2));
 }
 
+/* Menghitung kubikasi paket dalam satuan meter kubik (CBM): (P x L x T cm) / 1.000.000. */
 export function calculateCBM(p: number, l: number, t: number): number {
   if (!p || !l || !t) return 0;
   return Number(((p * l * t) / 1000000).toFixed(4));
 }
 
+/* Menentukan warna teks kontras (#111827 gelap atau #FFFFFF terang) secara otomatis berdasarkan kecerahan warna brand perusahaan. */
 export function getContrastTextColor(hexColor: string | null | undefined): string {
   if (!hexColor || !/^#([0-9A-Fa-f]{6})$/.test(hexColor)) return "#FFFFFF";
   const r = parseInt(hexColor.slice(1, 3), 16);
@@ -45,6 +51,7 @@ export function getContrastTextColor(hexColor: string | null | undefined): strin
   return luminance > 0.62 ? "#111827" : "#FFFFFF";
 }
 
+/* Menyeragamkan objek error Supabase menjadi string log teknis (hanya untuk console server, jangan dikirim mentah ke browser). */
 export function formatSupabaseError(err: unknown): string {
   if (!err) return "Unknown error";
   if (typeof err === "string") return err;
@@ -61,10 +68,7 @@ export function formatSupabaseError(err: unknown): string {
   return "Database request failed";
 }
 
-/**
- * Logs full technical error details only on the server and returns a safe,
- * generic Indonesian message for the browser without exposing env, SQL, or stack info.
- */
+/* Sanitasi error Server Action: mencatat detail teknis di server lalu mengembalikan pesan Bahasa Indonesia aman ke browser tanpa membocorkan SQL/env. */
 export function safeActionErrorMessage(
   context: string,
   err: unknown,
@@ -93,6 +97,7 @@ export function safeActionErrorMessage(
 
 export const DEFAULT_COMPANY_ID = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
 
+/* Membuat kode prefix 2-3 huruf kapital dari slug atau nama perusahaan (contoh: PT Logistik Indonesia -> PLI) untuk penomoran resi STT otomatis. */
 export function getTenantPrefix(
   company?: { slug?: string | null; name?: string | null } | null
 ): string {
@@ -129,6 +134,7 @@ export function getTenantPrefix(
   return "GT";
 }
 
+/* Memformat tanggal YYYY-MM-DD menjadi DD-MM-YYYY untuk sufiks nomor resi STT. */
 export function formatDateDDMMYYYY(dateStr?: string | null): string {
   const base =
     dateStr && /^\d{4}-\d{2}-\d{2}/.test(dateStr)
