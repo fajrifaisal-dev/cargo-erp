@@ -48,6 +48,7 @@ export default async function InvoicesPrintReportPage({
             <th className="p-1.5 border-r border-black text-center">Resi</th>
             <th className="p-1.5 border-r border-black text-right">Subtotal</th>
             <th className="p-1.5 border-r border-black text-right">Diskon</th>
+            <th className="p-1.5 border-r border-black text-right">PPN</th>
             <th className="p-1.5 border-r border-black text-right">Total Tagihan</th>
             <th className="p-1.5 border-r border-black text-right">Terbayar</th>
             <th className="p-1.5 border-r border-black text-right">Sisa Piutang</th>
@@ -57,7 +58,7 @@ export default async function InvoicesPrintReportPage({
         <tbody className="divide-y divide-gray-300">
           {invoices.length === 0 ? (
             <tr>
-              <td colSpan={12} className="p-6 text-center text-gray-500">
+              <td colSpan={13} className="p-6 text-center text-gray-500">
                 Tidak ada data invoice sesuai filter yang dipilih.
               </td>
             </tr>
@@ -90,6 +91,9 @@ export default async function InvoicesPrintReportPage({
                   <td className="p-1.5 border-r border-black text-right tabular-nums">
                     {formatRupiah(inv.discount_amount)}
                   </td>
+                  <td className="p-1.5 border-r border-black text-right tabular-nums">
+                    {formatRupiah(inv.tax_amount || 0)}
+                  </td>
                   <td className="p-1.5 border-r border-black text-right font-bold tabular-nums">
                     {formatRupiah(total)}
                   </td>
@@ -115,6 +119,9 @@ export default async function InvoicesPrintReportPage({
             </td>
             <td className="p-1.5 border-r border-black text-right tabular-nums">
               {formatRupiah(totals.discount)}
+            </td>
+            <td className="p-1.5 border-r border-black text-right tabular-nums">
+              {formatRupiah(totals.taxAmount)}
             </td>
             <td className="p-1.5 border-r border-black text-right tabular-nums">
               {formatRupiah(totals.totalAmount)}

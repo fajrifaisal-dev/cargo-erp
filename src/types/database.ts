@@ -61,9 +61,15 @@ export interface Invoice {
   due_date: string | null;
   subtotal_amount: number;
   discount_amount: number;
+  tax_enabled?: boolean;
+  tax_rate?: number;
+  tax_amount?: number;
   total_amount: number;
   paid_amount: number;
   status: 'Unpaid' | 'Partial' | 'Paid' | 'Cancelled';
+  is_locked?: boolean;
+  locked_at?: string | null;
+  locked_by_name?: string | null;
   paid_at: string | null;
   payment_proof_url: string | null;
   notes: string | null;
@@ -114,12 +120,16 @@ export interface Shipment {
   goods_description: string;
   handling_instructions: string | null;
 
-  chargeable_type: 'Weight' | 'Volume' | 'Flat';
+  chargeable_type: 'Weight' | 'Volume' | 'Flat' | 'Borongan';
+  borongan_koli?: number | null;
+  borongan_kg?: number | null;
   rate_per_unit: number;
   shipping_cost: number;
   packing_cost: number;
   insurance_cost: number;
   other_cost: number;
+  handling_notes?: string | null;
+  stt_notes?: string | null;
   total_bill: number; // Generated
 
   payment_type: 'Cash' | 'COD' | 'Invoice';
@@ -129,6 +139,12 @@ export interface Shipment {
   received_date: string | null;
   receiver_person: string | null;
   pod_photo_url: string | null;
+  stt_return_date?: string | null;
+  stt_return_notes?: string | null;
+  stt_return_photo_url?: string | null;
+  stt_returned_at?: string | null;
+  stt_returned_by?: string | null;
+  stt_returned_by_name?: string | null;
   deleted_at?: string | null;
 
   created_at: string;
@@ -139,6 +155,35 @@ export interface Shipment {
   manifest?: ManifestShipment;
   invoice?: { id: string; invoice_number: string } | null;
   items?: ShipmentItem[];
+  status_logs?: ShipmentStatusLog[];
+}
+
+export interface ShipmentStatusLog {
+  id: string;
+  company_id: string;
+  shipment_id: string;
+  previous_status: string | null;
+  new_status: string;
+  changed_by: string | null;
+  changed_by_name: string;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface BlogPost {
+  id: string;
+  company_id: string;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  content: string;
+  cover_image_url: string | null;
+  is_published: boolean;
+  published_at: string | null;
+  author_name: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export type TenantRole = 'finance' | 'marketing';

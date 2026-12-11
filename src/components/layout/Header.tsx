@@ -119,6 +119,7 @@ export function Header({
   const getPageTitle = () => {
     if (pathname === '/') return 'Dashboard Operasional';
     if (pathname.startsWith('/shipments/new')) return 'Input STT Baru';
+    if (pathname.startsWith('/shipments/returned')) return 'STT Kembali';
     if (pathname.startsWith('/shipments')) return 'Manajemen Resi (STT)';
     if (pathname.startsWith('/manifests/new')) return 'Buat Manifest Muatan';
     if (pathname.startsWith('/manifests')) return 'Daftar Muat Kapal (DM)';
@@ -212,7 +213,7 @@ export function Header({
             type="button"
             onClick={() => setMobileSearchOpen((prev) => !prev)}
             aria-label="Cari STT"
-            className="md:hidden p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600"
+            className="lg:hidden p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600"
           >
             {mobileSearchOpen ? (
               <X className="w-3.5 h-3.5" />
@@ -221,7 +222,7 @@ export function Header({
             )}
           </button>
 
-          <form onSubmit={handleSearch} className="relative hidden md:block">
+          <form onSubmit={handleSearch} className="relative hidden lg:block">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -305,11 +306,11 @@ export function Header({
         </div>
       </div>
 
-      {/* Mobile Expandable Quick Search */}
+      {/* Mobile & Tablet Expandable Quick Search */}
       {mobileSearchOpen && (
         <form
           onSubmit={handleSearch}
-          className="md:hidden px-3 pb-3 pt-1 flex items-center gap-2 border-t border-slate-100 bg-slate-50/70"
+          className="lg:hidden px-3 pb-3 pt-1 flex items-center gap-2 border-t border-slate-100 bg-slate-50/70"
         >
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { updateShipmentStatus } from '@/app/actions/shipments';
 import { Shipment } from '@/types/database';
 import { RefreshCw, CheckCircle2, Truck, Ship, PackageCheck } from 'lucide-react';
@@ -58,9 +59,11 @@ export function ShipmentStatusModal({
         <span>Update Status</span>
       </button>
 
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[2px] p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+            <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                 <RefreshCw className="w-4 h-4 text-brand" />
@@ -79,7 +82,7 @@ export function ShipmentStatusModal({
                 <label className="block text-slate-600 font-semibold mb-1.5">
                   Status Pengiriman Saat Ini
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(
                     [
                       { val: 'Pending', label: 'Pending Gudang', icon: Truck },
@@ -164,9 +167,10 @@ export function ShipmentStatusModal({
                 {isPending ? 'Menyimpan...' : 'Perbarui Status'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

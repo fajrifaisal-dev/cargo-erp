@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { Receipt, Plus, Eye, Printer, Calendar } from 'lucide-react';
+import { Receipt, Plus, Calendar, Lock } from 'lucide-react';
 import { getInvoices } from '@/app/actions/invoices';
 import { getAuthContext } from '@/lib/auth';
 import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { ControlPanel } from '@/components/layout/ControlPanel';
 import { ExportButtons } from '@/components/layout/ExportButtons';
+import { InvoiceRowActions } from '@/components/invoices/InvoiceRowActions';
 
 export const revalidate = 0;
 
@@ -35,6 +36,7 @@ export default async function InvoicesPage({ searchParams }: InvoicesPageProps) 
     getAuthContext(),
   ]);
   const canManageInvoices = Boolean(auth?.canManageInvoices);
+  const isMasterAdmin = Boolean(auth?.isMasterAdmin);
 
   return (
     <div>
@@ -112,6 +114,7 @@ export default async function InvoicesPage({ searchParams }: InvoicesPageProps) 
             <option value="Unpaid">Belum Lunas (Unpaid)</option>
             <option value="Partial">Sebagian (Partial)</option>
             <option value="Paid">Lunas (Paid)</option>
+            <option value="Cancelled">Dibatalkan (Cancelled)</option>
           </select>
 
           <div className="flex gap-2">
@@ -195,35 +198,41 @@ export default async function InvoicesPage({ searchParams }: InvoicesPageProps) 
                         {formatRupiah(inv.paid_amount)}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-xl text-[10px] font-bold border ${
-                            inv.status === 'Paid'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : inv.status === 'Partial'
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}
-                        >
-                          {inv.status}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-xl text-[10px] font-bold border ${
+                              inv.status === 'Paid'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : inv.status === 'Partial'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : inv.status === 'Cancelled'
+                                ? 'bg-slate-100 text-slate-500 border-slate-200 line-through'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {inv.status}
+                          </span>
+                          {inv.is_locked && inv.status === 'Unpaid' && (
+                            <span
+                              title="Invoice dikunci manual"
+                              className="inline-flex items-center p-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200"
+                            >
+                              <Lock className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Link
-                            href={`/invoices/${inv.id}`}
-                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 border border-slate-200"
-                            title="Detail & Catat Bayar"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </Link>
-                          <Link
-                            href={`/invoices/${inv.id}/print`}
-                            target="_blank"
-                            className="p-1.5 rounded-xl bg-brand-soft text-brand border border-brand-soft"
-                            title="Cetak Faktur Tagihan"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </Link>
+                        <div className="flex items-center justify-end">
+                          <InvoiceRowActions
+                            invoiceId={inv.id}
+                            invoiceNumber={inv.invoice_number}
+                            status={inv.status}
+                            paidAmount={Number(inv.paid_amount || 0)}
+                            isLocked={Boolean(inv.is_locked)}
+                            canManageInvoices={canManageInvoices}
+                            isMasterAdmin={isMasterAdmin}
+                          />
                         </div>
                       </td>
                     </tr>

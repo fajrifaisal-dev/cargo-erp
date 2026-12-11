@@ -2,11 +2,7 @@ import Link from 'next/link';
 import {
   FileText,
   Plus,
-  Printer,
-  Tag,
   Search,
-  Eye,
-  Pencil,
   Calendar,
   Trash2,
 } from 'lucide-react';
@@ -15,6 +11,7 @@ import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { ControlPanel } from '@/components/layout/ControlPanel';
 import { ExportButtons } from '@/components/layout/ExportButtons';
 import { ShipmentDeleteButton } from '@/components/shipments/ShipmentDeleteButton';
+import { ShipmentRowActions } from '@/components/shipments/ShipmentRowActions';
 
 export const revalidate = 0;
 
@@ -204,8 +201,14 @@ export default async function ShipmentsPage({ searchParams }: ShipmentsPageProps
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {shipments.map((s) => {
+                    const isBorongan = s.chargeable_type === 'Borongan';
                     const items = s.items || [];
-                    const totalKg = items.reduce((acc, i) => acc + Number(i.actual_kg || 0), 0);
+                    const koliCount = isBorongan
+                      ? Number(s.borongan_koli || 0)
+                      : items.length;
+                    const totalKg = isBorongan
+                      ? Number(s.borongan_kg || 0)
+                      : items.reduce((acc, i) => acc + Number(i.actual_kg || 0), 0);
 
                     return (
                       <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
@@ -246,7 +249,7 @@ export default async function ShipmentsPage({ searchParams }: ShipmentsPageProps
                             {s.goods_description}
                           </div>
                           <div className="text-[11px] text-slate-500 tabular-nums">
-                            {items.length} Koli • {totalKg} Kg
+                            {koliCount} Koli • {totalKg} Kg
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-bold text-gray-900 tabular-nums">
@@ -294,44 +297,14 @@ export default async function ShipmentsPage({ searchParams }: ShipmentsPageProps
                                 />
                               </>
                             ) : (
-                              <>
-                                <Link
-                                  href={`/shipments/${s.id}`}
-                                  title="Lihat Detail & Update Status"
-                                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 border border-slate-200"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                </Link>
-                                <Link
-                                  href={`/shipments/${s.id}/edit`}
-                                  title="Edit Data Resi STT"
-                                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 border border-slate-200"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </Link>
-                                <Link
-                                  href={`/shipments/${s.id}/print`}
-                                  target="_blank"
-                                  title="Cetak STT Continuous Form"
-                                  className="p-1.5 rounded-xl bg-brand-soft text-brand border border-brand-soft"
-                                >
-                                  <Printer className="w-3.5 h-3.5" />
-                                </Link>
-                                <Link
-                                  href={`/shipments/${s.id}/print-thermal`}
-                                  target="_blank"
-                                  title="Cetak Thermal Barcode Label"
-                                  className="p-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200"
-                                >
-                                  <Tag className="w-3.5 h-3.5" />
-                                </Link>
-                                <ShipmentDeleteButton
-                                  shipmentId={s.id}
-                                  receiptNumber={s.receipt_number}
-                                  mode="soft"
-                                  variant="icon"
-                                />
-                              </>
+                              <ShipmentRowActions
+                                shipmentId={s.id}
+                                receiptNumber={s.receipt_number}
+                                currentStatus={s.shipment_status}
+                                receivedDate={s.received_date}
+                                receiverPerson={s.receiver_person}
+                                podPhotoUrl={s.pod_photo_url}
+                              />
                             )}
                           </div>
                         </td>

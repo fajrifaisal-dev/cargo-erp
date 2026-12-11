@@ -30,11 +30,16 @@ export default async function PrintManifestPage({
   let totalCBM = 0;
 
   shipments.forEach((s) => {
-    (s.items || []).forEach((item) => {
-      totalKoli += 1;
-      totalWeight += Number(item.actual_kg || 0);
-      totalCBM += Number(item.volume_cbm || 0);
-    });
+    if (s.chargeable_type === 'Borongan') {
+      totalKoli += Number(s.borongan_koli || 0);
+      totalWeight += Number(s.borongan_kg || 0);
+    } else {
+      (s.items || []).forEach((item) => {
+        totalKoli += 1;
+        totalWeight += Number(item.actual_kg || 0);
+        totalCBM += Number(item.volume_cbm || 0);
+      });
+    }
   });
 
   return (
@@ -135,9 +140,17 @@ export default async function PrintManifestPage({
           </thead>
           <tbody>
             {shipments.map((s, idx) => {
+              const isBorongan = s.chargeable_type === 'Borongan';
               const sItems = s.items || [];
-              const sKg = sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
-              const sCBM = sItems.reduce((acc, it) => acc + Number(it.volume_cbm || 0), 0);
+              const sKoli = isBorongan
+                ? Number(s.borongan_koli || 0)
+                : sItems.length;
+              const sKg = isBorongan
+                ? Number(s.borongan_kg || 0)
+                : sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
+              const sCBM = isBorongan
+                ? 0
+                : sItems.reduce((acc, it) => acc + Number(it.volume_cbm || 0), 0);
 
               return (
                 <tr key={s.id} className="border-b border-black">
@@ -146,7 +159,7 @@ export default async function PrintManifestPage({
                   <td className="p-1.5 border-r border-black truncate max-w-[140px]">{s.sender_name}</td>
                   <td className="p-1.5 border-r border-black truncate max-w-[140px]">{s.receiver_name}</td>
                   <td className="p-1.5 border-r border-black">{s.goods_description}</td>
-                  <td className="p-1.5 border-r border-black text-center font-bold">{sItems.length}</td>
+                  <td className="p-1.5 border-r border-black text-center font-bold">{sKoli}</td>
                   <td className="p-1.5 border-r border-black text-right">{sKg}</td>
                   <td className="p-1.5 text-right">{sCBM.toFixed(3)}</td>
                 </tr>

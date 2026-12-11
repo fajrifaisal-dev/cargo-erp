@@ -35,7 +35,11 @@ export default async function PrintThermalPage({
   const companyName = company?.name || 'EKSPEDISI CARGO';
   const companyAddress = company?.address || '-';
   const items = shipment.items || [];
-  const totalKoli = items.length;
+  const isBorongan = shipment.chargeable_type === 'Borongan';
+  const isVolume = shipment.chargeable_type === 'Volume';
+  const totalKoli = isBorongan
+    ? Math.max(0, Number(shipment.borongan_koli || 0))
+    : items.length;
 
   const defaultMax = totalKoli > 150 ? 150 : totalKoli;
   const fromKoli =
@@ -52,7 +56,18 @@ export default async function PrintThermalPage({
         );
 
   const visibleItems =
-    totalKoli === 0 ? [] : items.slice(fromKoli - 1, toKoli);
+    totalKoli === 0
+      ? []
+      : isBorongan
+      ? Array.from({ length: toKoli - fromKoli + 1 }, (_, idx) => ({
+          id: `borongan-${fromKoli + idx}`,
+          package_type: 'Borongan',
+          actual_kg: Number(shipment.borongan_kg || 0),
+          dim_p: 0,
+          dim_l: 0,
+          dim_t: 0,
+        }))
+      : items.slice(fromKoli - 1, toKoli);
   const reqHeaders = await headers();
   const forwardedHost =
     reqHeaders.get('x-forwarded-host') || reqHeaders.get('host');
@@ -199,7 +214,11 @@ export default async function PrintThermalPage({
                   {qrPayload}
                 </div>
                 <div className="text-[9px] text-gray-700 font-mono">
-                  {item.package_type} • {item.actual_kg} Kg • {item.dim_p}×{item.dim_l}×{item.dim_t} cm
+                  {isBorongan
+                    ? `Borongan • Total ${Number(shipment.borongan_kg || 0)} Kg (${totalKoli} Koli)`
+                    : isVolume
+                    ? `${item.package_type} • ${item.dim_p}×${item.dim_l}×${item.dim_t} cm`
+                    : `${item.package_type} • ${item.actual_kg} Kg • ${item.dim_p}×${item.dim_l}×${item.dim_t} cm`}
                 </div>
               </div>
             </div>

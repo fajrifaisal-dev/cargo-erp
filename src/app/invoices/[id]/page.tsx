@@ -6,12 +6,16 @@ import {
   ExternalLink,
   CheckCircle2,
   FileText,
+  Pencil,
+  Lock,
 } from 'lucide-react';
 import { getInvoiceById } from '@/app/actions/invoices';
 import { getAuthContext } from '@/lib/auth';
 import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { isPdfProofUrl } from '@/lib/report-filters';
 import { InvoicePaymentModal } from '@/components/invoices/InvoicePaymentModal';
+import { InvoiceCancelButton } from '@/components/invoices/InvoiceCancelButton';
+import { InvoiceLockButton } from '@/components/invoices/InvoiceLockButton';
 import { ControlPanel } from '@/components/layout/ControlPanel';
 
 export const revalidate = 0;
@@ -36,15 +40,28 @@ export default async function InvoiceDetailPage({
 
   const shipments = invoice.shipments || [];
   const remaining = Math.max(0, Number(invoice.total_amount) - Number(invoice.paid_amount));
+  const isMasterAdmin = Boolean(auth?.isMasterAdmin);
+  const isUnpaidZero =
+    invoice.status === 'Unpaid' && Number(invoice.paid_amount || 0) === 0;
+  const isManuallyLocked = Boolean(invoice.is_locked);
+  const isEditable = canManageInvoices && isUnpaidZero && !isManuallyLocked;
+  const isLockedByPayment =
+    invoice.status === 'Paid' ||
+    invoice.status === 'Partial' ||
+    Number(invoice.paid_amount || 0) > 0;
 
   return (
     <div>
       <ControlPanel
         title={`Invoice ${invoice.invoice_number}`}
-        subtitle={`Member: ${invoice.member?.name || '-'} • Jatuh Tempo: ${formatDateIndo(invoice.due_date)}`}
-        badge={invoice.status}
+        subtitle={`Member: ${invoice.member?.name || '-'} • Jatuh Tempo: ${formatDateIndo(invoice.due_date)}${
+          isManuallyLocked && invoice.locked_by_name
+            ? ` • Dikunci oleh ${invoice.locked_by_name}`
+            : ''
+        }`}
+        badge={isManuallyLocked && isUnpaidZero ? `${invoice.status} • Terkunci` : invoice.status}
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/invoices"
               className="flex items-center gap-1.5 px-3 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-800 border border-slate-200 text-xs font-semibold"
@@ -53,13 +70,47 @@ export default async function InvoiceDetailPage({
               <span>Kembali</span>
             </Link>
 
-            {canManageInvoices && invoice.status !== 'Paid' && (
-              <InvoicePaymentModal
+            {isEditable && (
+              <>
+                <Link
+                  href={`/invoices/${invoice.id}/edit`}
+                  className="flex items-center gap-1.5 px-3 h-9 rounded-xl bg-white hover:bg-slate-50 text-gray-900 border border-slate-200 text-xs font-bold transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-brand" />
+                  <span>Edit Invoice</span>
+                </Link>
+                <InvoiceCancelButton
+                  invoiceId={invoice.id}
+                  invoiceNumber={invoice.invoice_number}
+                />
+              </>
+            )}
+
+            {canManageInvoices && isUnpaidZero && (
+              <InvoiceLockButton
                 invoiceId={invoice.id}
-                totalAmount={Number(invoice.total_amount)}
-                paidAmount={Number(invoice.paid_amount)}
+                invoiceNumber={invoice.invoice_number}
+                isLocked={isManuallyLocked}
+                canUnlock={isMasterAdmin}
               />
             )}
+
+            {isLockedByPayment && (
+              <span className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Terkunci (Pembayaran)</span>
+              </span>
+            )}
+
+            {canManageInvoices &&
+              invoice.status !== 'Paid' &&
+              invoice.status !== 'Cancelled' && (
+                <InvoicePaymentModal
+                  invoiceId={invoice.id}
+                  totalAmount={Number(invoice.total_amount)}
+                  paidAmount={Number(invoice.paid_amount)}
+                />
+              )}
 
             <Link
               href={`/invoices/${invoice.id}/print`}
@@ -69,7 +120,7 @@ export default async function InvoiceDetailPage({
               <Printer className="w-3.5 h-3.5" />
               <span>Cetak Invoice</span>
             </Link>
-          </>
+          </div>
         }
       />
 
@@ -118,6 +169,12 @@ export default async function InvoiceDetailPage({
               <div className="flex justify-between">
                 <span className="text-slate-500">Diskon:</span>
                 <span className="text-rose-600">-{formatRupiah(invoice.discount_amount)}</span>
+              </div>
+            )}
+            {Number(invoice.tax_amount || 0) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">PPN ({Number(invoice.tax_rate || 0)}%):</span>
+                <span className="text-gray-900">+{formatRupiah(Number(invoice.tax_amount || 0))}</span>
               </div>
             )}
             <div className="flex justify-between font-bold border-t border-slate-100 pt-1.5 text-gray-900">
@@ -200,7 +257,11 @@ export default async function InvoiceDetailPage({
               <tbody className="divide-y divide-slate-100">
                 {shipments.map((s) => {
                   const sItems = s.items || [];
-                  const sKg = sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
+                  const isBorongan = s.chargeable_type === 'Borongan';
+                  const sKoli = isBorongan ? Number(s.borongan_koli || 0) : sItems.length;
+                  const sKg = isBorongan
+                    ? Number(s.borongan_kg || 0)
+                    : sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
 
                   return (
                     <tr key={s.id} className="hover:bg-slate-50/70">
@@ -218,7 +279,7 @@ export default async function InvoiceDetailPage({
                       </td>
                       <td className="py-2.5 px-3 text-slate-600">{s.goods_description}</td>
                       <td className="py-2.5 px-3 text-slate-500 tabular-nums">
-                        {sItems.length} Koli • {sKg} Kg
+                        {sKoli} Koli • {sKg} Kg
                       </td>
                       <td className="py-2.5 px-4 text-right font-bold text-gray-900 tabular-nums">
                         {formatRupiah(s.total_bill)}

@@ -33,6 +33,7 @@ import {
   Scale,
   BarChart3,
   ArrowLeftRight,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PlanTier, UserRole } from '@/types/database';
@@ -48,6 +49,7 @@ interface NavItem {
 
 const operationalStandardNav: NavItem[] = [
   { name: 'Resi Pengiriman (STT)', href: '/shipments', icon: FileText },
+  { name: 'STT Kembali', href: '/shipments/returned', icon: ClipboardCheck },
   { name: 'Daftar Muat (Manifest)', href: '/manifests', icon: Ship },
   { name: 'Data Member', href: '/members', icon: Users },
 ];

@@ -50,7 +50,9 @@ export default async function DashboardPage() {
 
   const totalShipments = shipments.length;
   const pendingManifests = manifests.length;
-  const unpaidInvoices = invoices.filter((i) => i.status !== 'Paid');
+  const unpaidInvoices = invoices.filter(
+    (i) => i.status !== 'Paid' && i.status !== 'Cancelled'
+  );
   const unpaidTotal = unpaidInvoices.reduce(
     (sum, inv) => sum + (Number(inv.total_amount) - Number(inv.paid_amount)),
     0
@@ -59,10 +61,15 @@ export default async function DashboardPage() {
   let totalKoli = 0;
   let totalWeight = 0;
   shipments.forEach((s) => {
-    (s.items || []).forEach((item) => {
-      totalKoli += 1;
-      totalWeight += Number(item.actual_kg || 0);
-    });
+    if (s.chargeable_type === 'Borongan') {
+      totalKoli += Number(s.borongan_koli || 0);
+      totalWeight += Number(s.borongan_kg || 0);
+    } else {
+      (s.items || []).forEach((item) => {
+        totalKoli += 1;
+        totalWeight += Number(item.actual_kg || 0);
+      });
+    }
   });
 
   return (
@@ -250,11 +257,16 @@ export default async function DashboardPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {shipments.map((s) => {
-                    const koliCount = (s.items || []).length;
-                    const totalKg = (s.items || []).reduce(
-                      (sum, item) => sum + Number(item.actual_kg || 0),
-                      0
-                    );
+                    const isBorongan = s.chargeable_type === 'Borongan';
+                    const koliCount = isBorongan
+                      ? Number(s.borongan_koli || 0)
+                      : (s.items || []).length;
+                    const totalKg = isBorongan
+                      ? Number(s.borongan_kg || 0)
+                      : (s.items || []).reduce(
+                          (sum, item) => sum + Number(item.actual_kg || 0),
+                          0
+                        );
 
                     return (
                       <tr

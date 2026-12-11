@@ -17,7 +17,8 @@ import {
   sanitizeNonNegativeFloat as sanitizePositiveOrZeroFloat,
 } from '@/lib/security-rules';
 import { getCompanyMappingLookup, insertIdempotentJournal } from './pro-accounting';
-import { Shipment } from '@/types/database';
+import { logShipmentStatusChange } from '@/lib/shipment-audit';
+import { Shipment, ShipmentStatusLog } from '@/types/database';
 
 /* Validasi keamanan nominal finansial & dimensi koli STT agar tidak ada nilai negatif atau NaN sebelum disimpan ke Supabase. */
 function validateShipmentFinancials(payload: CreateShipmentPayload) {
@@ -60,12 +61,16 @@ export interface CreateShipmentPayload {
   goods_description: string;
   handling_instructions?: string;
 
-  chargeable_type: 'Weight' | 'Volume' | 'Flat';
+  chargeable_type: 'Weight' | 'Volume' | 'Flat' | 'Borongan';
+  borongan_koli?: number;
+  borongan_kg?: number;
   rate_per_unit: number;
   shipping_cost: number;
   packing_cost?: number;
   insurance_cost?: number;
   other_cost?: number;
+  handling_notes?: string;
+  stt_notes?: string;
 
   payment_type: 'Cash' | 'COD' | 'Invoice';
   payment_status: 'Unpaid' | 'Paid';
@@ -203,7 +208,19 @@ export async function getShipmentById(id: string) {
     console.warn('Warning fetching shipment by id:', formatSupabaseError(error));
     return null;
   }
-  return data as Shipment;
+
+  // Ambil riwayat audit perubahan status STT secara terpisah (graceful jika tabel belum dimigrasi)
+  const { data: logsData } = await supabase
+    .from('shipment_status_logs')
+    .select('*')
+    .eq('company_id', auth.activeCompanyId)
+    .eq('shipment_id', id)
+    .order('created_at', { ascending: false });
+
+  return {
+    ...(data as Shipment),
+    status_logs: (logsData || []) as ShipmentStatusLog[],
+  };
 }
 
 /* Menyusun objek record bersih untuk insert/update ke tabel shipments dengan sanitasi angka biaya & default status bayar. */
@@ -239,11 +256,21 @@ function buildShipmentRecord(
     handling_instructions: payload.handling_instructions || null,
 
     chargeable_type: payload.chargeable_type || 'Weight',
+    borongan_koli:
+      payload.chargeable_type === 'Borongan'
+        ? Math.max(0, Math.round(Number(payload.borongan_koli || 0)))
+        : 0,
+    borongan_kg:
+      payload.chargeable_type === 'Borongan'
+        ? sanitizePositiveOrZeroFloat(payload.borongan_kg || 0, 'Berat borongan')
+        : 0,
     rate_per_unit: sanitizeNonNegative(payload.rate_per_unit, 'Tarif per unit'),
     shipping_cost: sanitizeNonNegative(payload.shipping_cost, 'Ongkir utama'),
     packing_cost: sanitizeNonNegative(payload.packing_cost, 'Biaya packing'),
     insurance_cost: sanitizeNonNegative(payload.insurance_cost, 'Biaya asuransi'),
-    other_cost: sanitizeNonNegative(payload.other_cost, 'Biaya lain-lain'),
+    other_cost: sanitizeNonNegative(payload.other_cost, 'Biaya handling / lain-lain'),
+    handling_notes: payload.handling_notes?.trim() || null,
+    stt_notes: payload.stt_notes?.trim() || null,
 
     payment_type: payload.payment_type || 'Invoice',
     payment_status:
@@ -404,7 +431,22 @@ export async function createShipment(payload: CreateShipmentPayload) {
     );
   }
 
-  await replaceShipmentItems(shipment.id, safePayload.items, false);
+  await replaceShipmentItems(
+    shipment.id,
+    safePayload.chargeable_type === 'Borongan' ? [] : safePayload.items,
+    false
+  );
+
+  // Catat audit log pembuatan STT awal
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [shipment.id],
+    previousStatus: null,
+    newStatus: 'Pending',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'STT baru diterbitkan',
+  });
 
   // Auto-post Double-Entry Journal if tenant is in Versi Full Pro
   if (auth.isProPlan && Number(shipment.total_bill || 0) > 0) {
@@ -546,7 +588,11 @@ export async function updateShipment(
     );
   }
 
-  await replaceShipmentItems(id, safePayload.items, true);
+  await replaceShipmentItems(
+    id,
+    safePayload.chargeable_type === 'Borongan' ? [] : safePayload.items,
+    true
+  );
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -575,6 +621,13 @@ export async function updateShipmentStatus(
   if (extra?.receiver_person) updateData.receiver_person = extra.receiver_person;
   if (extra?.pod_photo_url) updateData.pod_photo_url = extra.pod_photo_url;
 
+  const { data: prev } = await supabase
+    .from('shipments')
+    .select('shipment_status')
+    .eq('id', id)
+    .eq('company_id', auth.activeCompanyId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from('shipments')
     .update(updateData)
@@ -590,6 +643,19 @@ export async function updateShipmentStatus(
       )
     );
   }
+
+  // Catat audit log user & waktu perubahan status
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds: [id],
+    previousStatus: prev?.shipment_status || null,
+    newStatus: status,
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: extra?.receiver_person
+      ? `Diterima oleh: ${extra.receiver_person}`
+      : undefined,
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -701,4 +767,204 @@ export async function deleteShipment(id: string) {
 
   revalidatePath('/shipments');
   revalidatePath('/');
+}
+
+/* Server Action [GET]: Mengambil daftar STT yang sudah tercatat pada alur STT Kembali (diurutkan terbaru) untuk sub-menu /shipments/returned. */
+export async function getReturnedShipments(): Promise<Shipment[]> {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('shipments')
+    .select(`
+      *,
+      member:members(id, name),
+      manifest:manifest_shipments(id, manifest_number)
+    `)
+    .eq('company_id', auth.activeCompanyId)
+    .is('deleted_at', null)
+    .not('stt_returned_at', 'is', null)
+    .order('stt_return_date', { ascending: false })
+    .order('stt_returned_at', { ascending: false });
+
+  if (error) {
+    console.warn('[getReturnedShipments]', formatSupabaseError(error));
+    return [];
+  }
+  return (data || []) as unknown as Shipment[];
+}
+
+/* Server Action [GET]: Mengambil daftar STT berstatus 'Diterima Cabang' (POD) yang belum tercatat sebagai STT Kembali untuk pilihan dropdown pada modal Catat STT Kembali. */
+export async function getReturnableShipments(): Promise<
+  Array<{
+    id: string;
+    receipt_number: string;
+    sender_name: string;
+    receiver_name: string;
+    destination_city: string;
+    booking_date: string;
+    shipment_status: string;
+  }>
+> {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('shipments')
+    .select(
+      'id, receipt_number, sender_name, receiver_name, destination_city, booking_date, shipment_status'
+    )
+    .eq('company_id', auth.activeCompanyId)
+    .eq('shipment_status', 'Diterima Cabang')
+    .is('deleted_at', null)
+    .is('stt_returned_at', null)
+    .order('created_at', { ascending: false })
+    .limit(300);
+
+  if (error) {
+    console.warn('[getReturnableShipments]', formatSupabaseError(error));
+    return [];
+  }
+  return data || [];
+}
+
+/* Server Action [POST/PATCH]: Mencatat penerimaan dokumen STT Kembali (tanggal kembali, catatan, foto bukti) serta otomatis menulis Audit Log user & waktu. */
+export async function recordShipmentReturn(payload: {
+  shipment_id: string;
+  stt_return_date: string;
+  stt_return_notes?: string;
+  stt_return_photo_url?: string | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+
+  if (!payload.shipment_id || !payload.stt_return_date) {
+    return { ok: false, error: 'Pilih STT dan isi Tanggal Kembali wajib diisi.' };
+  }
+
+  const { data: existing } = await supabase
+    .from('shipments')
+    .select('id, shipment_status')
+    .eq('id', payload.shipment_id)
+    .eq('company_id', auth.activeCompanyId)
+    .maybeSingle();
+
+  if (!existing) {
+    return { ok: false, error: 'Resi STT tidak ditemukan pada ekspedisi aktif.' };
+  }
+  if (existing.shipment_status !== 'Diterima Cabang') {
+    return {
+      ok: false,
+      error:
+        'Hanya STT yang sudah berstatus Diterima Cabang (POD) yang dapat dicatat sebagai STT Kembali.',
+    };
+  }
+
+  const userName = auth.profile?.full_name || auth.email || 'Admin';
+  const { error } = await supabase
+    .from('shipments')
+    .update({
+      stt_return_date: payload.stt_return_date,
+      stt_return_notes: payload.stt_return_notes?.trim() || null,
+      stt_return_photo_url: payload.stt_return_photo_url || null,
+      stt_returned_at: new Date().toISOString(),
+      stt_returned_by: auth.userId,
+      stt_returned_by_name: userName,
+    })
+    .eq('id', payload.shipment_id)
+    .eq('company_id', auth.activeCompanyId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: safeActionErrorMessage(
+        'recordShipmentReturn',
+        error,
+        'Gagal mencatat STT Kembali. Pastikan migrasi SQL terbaru sudah dijalankan.'
+      ),
+    };
+  }
+
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds: [payload.shipment_id],
+    previousStatus: existing.shipment_status,
+    newStatus: 'STT Kembali',
+    userId: auth.userId,
+    userName,
+    notes: payload.stt_return_notes?.trim() || `Dokumen STT kembali tgl ${payload.stt_return_date}`,
+  });
+
+  revalidatePath('/shipments/returned');
+  revalidatePath('/shipments');
+  revalidatePath(`/shipments/${payload.shipment_id}`);
+  return { ok: true };
+}
+
+/* Server Action [PATCH]: Membatalkan catatan STT Kembali jika terjadi salah input agar STT kembali tersedia di daftar aktif. */
+export async function cancelShipmentReturn(
+  shipmentId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from('shipments')
+    .update({
+      stt_return_date: null,
+      stt_return_notes: null,
+      stt_return_photo_url: null,
+      stt_returned_at: null,
+      stt_returned_by: null,
+      stt_returned_by_name: null,
+    })
+    .eq('id', shipmentId)
+    .eq('company_id', auth.activeCompanyId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: safeActionErrorMessage(
+        'cancelShipmentReturn',
+        error,
+        'Gagal membatalkan status STT Kembali.'
+      ),
+    };
+  }
+
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds: [shipmentId],
+    previousStatus: 'STT Kembali',
+    newStatus: 'Batal STT Kembali',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Catatan STT Kembali dibatalkan',
+  });
+
+  revalidatePath('/shipments/returned');
+  revalidatePath('/shipments');
+  revalidatePath(`/shipments/${shipmentId}`);
+  return { ok: true };
+}
+
+/* Server Action [GET]: Mengambil daftar riwayat perubahan status (Audit Log) milik 1 STT untuk ditampilkan di modal Riwayat Status pada Daftar STT. */
+export async function getShipmentStatusLogs(
+  shipmentId: string
+): Promise<ShipmentStatusLog[]> {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('shipment_status_logs')
+    .select('*')
+    .eq('shipment_id', shipmentId)
+    .eq('company_id', auth.activeCompanyId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.warn('[getShipmentStatusLogs]', formatSupabaseError(error));
+    return [];
+  }
+  return (data || []) as ShipmentStatusLog[];
 }

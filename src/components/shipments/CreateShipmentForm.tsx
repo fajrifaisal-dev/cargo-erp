@@ -136,8 +136,14 @@ export function CreateShipmentForm({
   );
 
   const [chargeableType, setChargeableType] = useState<
-    'Weight' | 'Volume' | 'Flat'
+    'Weight' | 'Volume' | 'Flat' | 'Borongan'
   >(initialData?.chargeable_type || 'Weight');
+  const [boronganKoli, setBoronganKoli] = useState<number>(
+    Number(initialData?.borongan_koli ?? 1)
+  );
+  const [boronganKg, setBoronganKg] = useState<number>(
+    Number(initialData?.borongan_kg ?? 0)
+  );
   const [ratePerUnit, setRatePerUnit] = useState<number>(
     Number(initialData?.rate_per_unit ?? 3500)
   );
@@ -155,6 +161,12 @@ export function CreateShipmentForm({
   );
   const [otherCost, setOtherCost] = useState<number>(
     Number(initialData?.other_cost ?? 0)
+  );
+  const [handlingNotes, setHandlingNotes] = useState<string>(
+    initialData?.handling_notes || ''
+  );
+  const [sttNotes, setSttNotes] = useState<string>(
+    initialData?.stt_notes || ''
   );
 
   const [paymentType, setPaymentType] = useState<'Cash' | 'COD' | 'Invoice'>(
@@ -235,6 +247,8 @@ export function CreateShipmentForm({
     setGoodsDescription(initialData?.goods_description || 'General Cargo');
     setHandlingInstructions(initialData?.handling_instructions || '');
     setChargeableType(initialData?.chargeable_type || 'Weight');
+    setBoronganKoli(Number(initialData?.borongan_koli ?? 1));
+    setBoronganKg(Number(initialData?.borongan_kg ?? 0));
     setRatePerUnit(Number(initialData?.rate_per_unit ?? 3500));
     setShippingCost(Number(initialData?.shipping_cost ?? 0));
     setPackingCost(Number(initialData?.packing_cost ?? 0));
@@ -242,6 +256,8 @@ export function CreateShipmentForm({
     setHasInsurance(ins > 0 ? 'Ya' : 'Tidak');
     setInsuranceCost(ins);
     setOtherCost(Number(initialData?.other_cost ?? 0));
+    setHandlingNotes(initialData?.handling_notes || '');
+    setSttNotes(initialData?.stt_notes || '');
     setPaymentType(initialData?.payment_type || 'Invoice');
     setPaymentStatus(initialData?.payment_status || 'Unpaid');
     setItems(initialItems);
@@ -346,6 +362,12 @@ export function CreateShipmentForm({
   const chargeableWeight = Math.max(totalActualKg, totalVolumetricKg);
 
   const suggestedShipping = useMemo(() => {
+    if (chargeableType === 'Borongan') {
+      return {
+        cost: Number(shippingCost || 0),
+        formula: `Borongan (${boronganKoli} Koli • ${boronganKg} Kg)`,
+      };
+    }
     if (chargeableType === 'Weight') {
       const units = Math.ceil(chargeableWeight);
       return {
@@ -364,13 +386,22 @@ export function CreateShipmentForm({
       cost: items.length * ratePerUnit,
       formula: `${items.length} Koli × ${formatRupiah(ratePerUnit)}`,
     };
-  }, [chargeableType, chargeableWeight, totalCBM, items.length, ratePerUnit]);
+  }, [
+    chargeableType,
+    chargeableWeight,
+    totalCBM,
+    items.length,
+    ratePerUnit,
+    shippingCost,
+    boronganKoli,
+    boronganKg,
+  ]);
 
   useEffect(() => {
-    if (autoCalculate) {
+    if (autoCalculate && chargeableType !== 'Borongan') {
       setShippingCost(suggestedShipping.cost);
     }
-  }, [autoCalculate, suggestedShipping.cost]);
+  }, [autoCalculate, chargeableType, suggestedShipping.cost]);
 
   const applySuggestedCost = () => {
     setAutoCalculate(true);
@@ -505,22 +536,29 @@ export function CreateShipmentForm({
       handling_instructions: handlingInstructions.trim() || undefined,
 
       chargeable_type: chargeableType,
-      rate_per_unit: Number(ratePerUnit || 0),
+      borongan_koli: chargeableType === 'Borongan' ? Number(boronganKoli || 0) : 0,
+      borongan_kg: chargeableType === 'Borongan' ? Number(boronganKg || 0) : 0,
+      rate_per_unit: chargeableType === 'Borongan' ? Number(shippingCost || 0) : Number(ratePerUnit || 0),
       shipping_cost: Number(shippingCost || 0),
       packing_cost: Number(packingCost || 0),
       insurance_cost: effectiveInsuranceCost,
       other_cost: Number(otherCost || 0),
+      handling_notes: handlingNotes.trim() || undefined,
+      stt_notes: sttNotes.trim() || undefined,
 
       payment_type: paymentType,
       payment_status: paymentStatus,
 
-      items: items.map((it) => ({
-        package_type: it.package_type,
-        dim_p: Number(it.dim_p || 0),
-        dim_l: Number(it.dim_l || 0),
-        dim_t: Number(it.dim_t || 0),
-        actual_kg: Number(it.actual_kg || 0),
-      })),
+      items:
+        chargeableType === 'Borongan'
+          ? []
+          : items.map((it) => ({
+              package_type: it.package_type,
+              dim_p: Number(it.dim_p || 0),
+              dim_l: Number(it.dim_l || 0),
+              dim_t: Number(it.dim_t || 0),
+              actual_kg: Number(it.actual_kg || 0),
+            })),
     };
 
     startTransition(async () => {
@@ -605,13 +643,13 @@ export function CreateShipmentForm({
       </div>
 
       {/* Section 1 */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-4 shadow-sm">
         <div className="font-bold text-brand uppercase tracking-wider text-xs pb-2 border-b border-slate-100">
           1. Identitas Dokumen & Member Langganan
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
               No. Resi / STT
             </label>
@@ -680,8 +718,8 @@ export function CreateShipmentForm({
       </div>
 
       {/* Section 2 & 3 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3 shadow-sm">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-3 shadow-sm min-w-0">
           <div className="font-bold text-gray-900 uppercase tracking-wider text-xs pb-2 border-b border-slate-100">
             2. Pihak Pengirim (Shipper)
           </div>
@@ -698,7 +736,7 @@ export function CreateShipmentForm({
               required
             />
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
                 Telpon Pengirim
@@ -815,11 +853,11 @@ export function CreateShipmentForm({
       </div>
 
       {/* Section 4 */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-4 shadow-sm">
         <div className="font-bold text-gray-900 uppercase tracking-wider text-xs pb-2 border-b border-slate-100">
           4. Layanan, Moda & Keterangan Barang
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div>
             <label className="block text-slate-600 font-semibold mb-1">
               Layanan *
@@ -885,19 +923,59 @@ export function CreateShipmentForm({
         </div>
       </div>
 
-      {/* Section 5: Multi-Item Koli */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-100">
+      {/* Section 5: Multi-Item Koli / Mode Borongan */}
+      <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold text-brand uppercase tracking-wider text-xs">
-              5. Jumlah Koli & Rincian Ukuran Paket
+              5. Jumlah Koli &amp; {chargeableType === 'Borongan' ? 'Ringkasan Borongan' : 'Rincian Ukuran Paket'}
             </span>
-            <span className="text-[11px] text-slate-500 font-mono">
-              [Formula: (P × L × T) / 4000 = Volumetrik Kg]
-            </span>
+            {chargeableType !== 'Borongan' && (
+              <span className="text-[11px] text-slate-500 font-mono">
+                [Formula: (P × L × T) / 4000 = Volumetrik Kg]
+              </span>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Pemilih Cepat Tipe Hitung: Berat / Volume / Borongan */}
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+            {(
+              [
+                { value: 'Weight', label: 'Berat (Kg)' },
+                { value: 'Volume', label: 'Kubikasi (CBM)' },
+                { value: 'Borongan', label: 'Borongan (Tanpa Dimensi)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  setChargeableType(opt.value);
+                  if (opt.value === 'Borongan') {
+                    setAutoCalculate(false);
+                  }
+                }}
+                className={`px-3 h-7 rounded-lg text-[11px] font-bold transition-colors ${
+                  chargeableType === opt.value
+                    ? opt.value === 'Borongan'
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'bg-brand text-white shadow-sm'
+                    : 'text-slate-600 hover:text-gray-900 hover:bg-white/70'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {chargeableType === 'Borongan' ? (
+            <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+              Mode Borongan: Langsung isi Jumlah Koli &amp; Total Berat (Kg) di sini, lalu isi Harga Borongan di Bagian 6.
+            </span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
             <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
               <span className="text-[11px] text-slate-600 font-semibold">
                 Jumlah Koli:
@@ -953,10 +1031,45 @@ export function CreateShipmentForm({
               </button>
             )}
           </div>
+          )}
         </div>
 
+        {chargeableType === 'Borongan' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-50/50 border border-amber-200/80 rounded-2xl p-4">
+            <div className="min-w-0">
+              <label className="block text-slate-700 font-bold mb-1">
+                Jumlah Koli (Borongan) *
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={boronganKoli || ''}
+                onChange={(e) =>
+                  setBoronganKoli(Math.max(1, parseInt(e.target.value, 10) || 1))
+                }
+                placeholder="Contoh: 15"
+                className={`${inputCls} bg-white font-bold tabular-nums`}
+              />
+            </div>
+            <div className="min-w-0">
+              <label className="block text-slate-700 font-bold mb-1">
+                Total Berat Aktual (Kg)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={boronganKg || ''}
+                onChange={(e) => setBoronganKg(parseFloat(e.target.value) || 0)}
+                placeholder="Contoh: 450"
+                className={`${inputCls} bg-white font-bold tabular-nums`}
+              />
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase text-[10px] font-bold">
               <tr>
                 <th className="py-2.5 px-2.5 w-12 text-center">Koli #</th>
@@ -1150,10 +1263,12 @@ export function CreateShipmentForm({
             </span>
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* Section 6: Billing */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4 shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
           <div>
             <div className="font-bold text-gray-900 uppercase tracking-wider text-xs">
@@ -1164,7 +1279,7 @@ export function CreateShipmentForm({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {isProPlan && (
+            {isProPlan && chargeableType !== 'Borongan' && (
               <button
                 type="button"
                 onClick={handleApplyMasterTariff}
@@ -1179,23 +1294,27 @@ export function CreateShipmentForm({
                 <span>Terapkan Master Tarif</span>
               </button>
             )}
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoCalculate}
-                onChange={(e) => setAutoCalculate(e.target.checked)}
-                className="rounded border-slate-300 text-brand"
-              />
-              <span>Auto Hitung Ongkir</span>
-            </label>
-            <button
-              type="button"
-              onClick={applySuggestedCost}
-              className="flex items-center gap-1.5 px-3 h-8 rounded-xl bg-brand-soft text-brand border border-brand-soft text-xs font-bold"
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>Hitung Ulang</span>
-            </button>
+            {chargeableType !== 'Borongan' && (
+              <>
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoCalculate}
+                    onChange={(e) => setAutoCalculate(e.target.checked)}
+                    className="rounded border-slate-300 text-brand"
+                  />
+                  <span>Auto Hitung Ongkir</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={applySuggestedCost}
+                  className="flex items-center gap-1.5 px-3 h-8 rounded-xl bg-brand-soft text-brand border border-brand-soft text-xs font-bold"
+                >
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>Hitung Ulang</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1218,43 +1337,46 @@ export function CreateShipmentForm({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
               Dasar Tarif
             </label>
             <select
               value={chargeableType}
-              onChange={(e) =>
-                setChargeableType(
-                  e.target.value as 'Weight' | 'Volume' | 'Flat'
-                )
-              }
+              onChange={(e) => {
+                const next = e.target.value as 'Weight' | 'Volume' | 'Flat' | 'Borongan';
+                setChargeableType(next);
+                if (next === 'Borongan') setAutoCalculate(false);
+              }}
               className={inputCls}
             >
               <option value="Weight">Per Kg (Weight)</option>
-              <option value="Volume">Per CBM (Volume)</option>
+              <option value="Volume">Per CBM (Kubikasi / Volume)</option>
               <option value="Flat">Per Koli (Flat)</option>
+              <option value="Borongan">Borongan (Koli &amp; Kg Tanpa Dimensi)</option>
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
-              Tarif Satuan (Rp)
+              {chargeableType === 'Borongan' ? 'Tarif Satuan (Otomatis)' : 'Tarif Satuan (Rp)'}
             </label>
             <input
               type="number"
-              value={ratePerUnit || ''}
+              disabled={chargeableType === 'Borongan'}
+              value={chargeableType === 'Borongan' ? '' : ratePerUnit || ''}
               onChange={(e) =>
                 setRatePerUnit(parseFloat(e.target.value) || 0)
               }
-              className={`${inputCls} tabular-nums`}
+              placeholder={chargeableType === 'Borongan' ? 'Mode Borongan' : '0'}
+              className={`${inputCls} tabular-nums disabled:opacity-50`}
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
-              Ongkos Kirim Utama
+              {chargeableType === 'Borongan' ? 'Harga Borongan (Ongkir Utama)' : 'Ongkos Kirim Utama'}
             </label>
             <input
               type="number"
@@ -1267,7 +1389,7 @@ export function CreateShipmentForm({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
               Biaya Packing
             </label>
@@ -1281,7 +1403,7 @@ export function CreateShipmentForm({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
               Asuransi *
             </label>
@@ -1299,7 +1421,7 @@ export function CreateShipmentForm({
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
               Premi Asuransi (Rp)
             </label>
@@ -1315,17 +1437,45 @@ export function CreateShipmentForm({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
-              Biaya Lain / Handling
+              Biaya Handling / Lain-lain (Rp)
             </label>
             <input
               type="number"
               value={otherCost || ''}
               onChange={(e) => setOtherCost(parseFloat(e.target.value) || 0)}
+              placeholder="0"
               className={`${inputCls} tabular-nums`}
             />
           </div>
+
+          <div className="min-w-0">
+            <label className="block text-slate-600 font-semibold mb-1">
+              Rincian Biaya Handling (Opsional)
+            </label>
+            <input
+              type="text"
+              value={handlingNotes}
+              onChange={(e) => setHandlingNotes(e.target.value)}
+              placeholder="Misal: Forklift + TKBM"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {/* Note / Keterangan di Bawah Cetak STT (Reff, Nopol Truk, Armada Kapal) */}
+        <div>
+          <label className="block text-slate-600 font-semibold mb-1">
+            Note / Keterangan Cetak STT (Tampil di Bawah Resi)
+          </label>
+          <textarea
+            rows={2}
+            value={sttNotes}
+            onChange={(e) => setSttNotes(e.target.value)}
+            placeholder="Contoh: Ref SJ-001 | Nopol Truk L 9123 UX | Armada KM Dharma Rucitra V"
+            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-gray-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-brand"
+          />
         </div>
 
         {isProPlan && memberId && paymentType === 'Invoice' && (

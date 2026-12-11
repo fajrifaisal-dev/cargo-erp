@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { Ship, Plus, Printer, Eye, Calendar } from 'lucide-react';
+import { Ship, Plus, Calendar } from 'lucide-react';
 import { getManifests } from '@/app/actions/manifests';
 import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { ControlPanel } from '@/components/layout/ControlPanel';
 import { ExportButtons } from '@/components/layout/ExportButtons';
+import { ManifestRowActions } from '@/components/manifests/ManifestRowActions';
 
 export const revalidate = 0;
 
@@ -196,22 +197,12 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
                         </span>
                       </td>
                       <td className="py-2.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Link
-                            href={`/manifests/${m.id}`}
-                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 border border-slate-200"
-                            title="Detail & Assign STT"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </Link>
-                          <Link
-                            href={`/manifests/${m.id}/print`}
-                            target="_blank"
-                            className="p-1.5 rounded-xl bg-brand-soft text-brand border border-brand-soft"
-                            title="Cetak Daftar Muat (DM)"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </Link>
+                        <div className="flex items-center justify-end">
+                          <ManifestRowActions
+                            manifestId={m.id}
+                            manifestNumber={m.manifest_number}
+                            currentStatus={m.status}
+                          />
                         </div>
                       </td>
                     </tr>

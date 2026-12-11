@@ -76,7 +76,7 @@ export function AssignShipmentsModal({
                   Pilih STT untuk Dimuat ke Kapal
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Resi status Pending tujuan Pelabuhan {destinationCity}.
+                  Resi belum masuk Manifest (status Pending / Muat Kapal) — tujuan {destinationCity}.
                 </p>
               </div>
               <button

@@ -143,3 +143,66 @@ export function formatDateDDMMYYYY(dateStr?: string | null): string {
   const [yyyy, mm, dd] = base.split("-");
   return `${dd}-${mm}-${yyyy}`;
 }
+
+const TERBILANG_WORDS = [
+  "",
+  "Satu",
+  "Dua",
+  "Tiga",
+  "Empat",
+  "Lima",
+  "Enam",
+  "Tujuh",
+  "Delapan",
+  "Sembilan",
+  "Sepuluh",
+  "Sebelas",
+];
+
+function terbilangCore(n: number): string {
+  if (n < 12) return TERBILANG_WORDS[n];
+  if (n < 20) return `${terbilangCore(n - 10)} Belas`;
+  if (n < 100) {
+    const tens = Math.floor(n / 10);
+    const rem = n % 10;
+    return `${TERBILANG_WORDS[tens]} Puluh${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  if (n < 200) {
+    const rem = n - 100;
+    return `Seratus${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  if (n < 1000) {
+    const hundreds = Math.floor(n / 100);
+    const rem = n % 100;
+    return `${TERBILANG_WORDS[hundreds]} Ratus${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  if (n < 2000) {
+    const rem = n - 1000;
+    return `Seribu${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  if (n < 1_000_000) {
+    const thousands = Math.floor(n / 1000);
+    const rem = n % 1000;
+    return `${terbilangCore(thousands)} Ribu${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  if (n < 1_000_000_000) {
+    const millions = Math.floor(n / 1_000_000);
+    const rem = n % 1_000_000;
+    return `${terbilangCore(millions)} Juta${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  if (n < 1_000_000_000_000) {
+    const billions = Math.floor(n / 1_000_000_000);
+    const rem = n % 1_000_000_000;
+    return `${terbilangCore(billions)} Miliar${rem ? ` ${terbilangCore(rem)}` : ""}`;
+  }
+  const trillions = Math.floor(n / 1_000_000_000_000);
+  const rem = n % 1_000_000_000_000;
+  return `${terbilangCore(trillions)} Triliun${rem ? ` ${terbilangCore(rem)}` : ""}`;
+}
+
+/* Mengonversi nominal angka Rupiah menjadi kalimat Terbilang bahasa Indonesia (contoh: 25200000 -> "Dua Puluh Lima Juta Dua Ratus Ribu Rupiah"). */
+export function terbilangRupiah(amount: number | string | null | undefined): string {
+  const num = Math.round(Number(amount || 0));
+  if (!Number.isFinite(num) || num <= 0) return "Nol Rupiah";
+  return `${terbilangCore(num).replace(/\s+/g, " ").trim()} Rupiah`;
+}

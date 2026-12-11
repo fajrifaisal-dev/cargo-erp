@@ -22,21 +22,32 @@ export function sanitizeNonNegativeFloat(value: unknown, label: string): number 
   return num;
 }
 
-/**
- * Validates invoice discount does not exceed subtotal.
- */
+/* Memvalidasi diskon (tidak boleh melebihi subtotal) serta menghitung PPN opsional (default 1,1%) dan Total Tagihan Invoice. */
 export function computeValidatedInvoiceTotal(
   subtotal: number,
-  rawDiscount: unknown
-): { discount: number; total: number } {
+  rawDiscount: unknown,
+  taxEnabled = false,
+  rawTaxRate: unknown = 0
+): { discount: number; dpp: number; taxRate: number; taxAmount: number; total: number } {
   const safeSubtotal = sanitizeNonNegativeAmount(subtotal, 'Subtotal tagihan');
   const discount = sanitizeNonNegativeAmount(rawDiscount, 'Diskon');
   if (discount > safeSubtotal) {
     throw new Error('Diskon tidak boleh melebihi subtotal tagihan.');
   }
+  const dpp = Math.max(0, safeSubtotal - discount);
+  const parsedRate = taxEnabled
+    ? sanitizeNonNegativeFloat(rawTaxRate, 'Tarif PPN (%)')
+    : 0;
+  if (parsedRate > 100) {
+    throw new Error('Tarif PPN (%) tidak boleh melebihi 100%.');
+  }
+  const taxAmount = taxEnabled ? Math.round((dpp * parsedRate) / 100) : 0;
   return {
     discount,
-    total: Math.max(0, safeSubtotal - discount),
+    dpp,
+    taxRate: parsedRate,
+    taxAmount,
+    total: dpp + taxAmount,
   };
 }
 

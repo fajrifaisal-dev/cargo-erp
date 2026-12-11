@@ -89,6 +89,8 @@ export async function createInvoice(payload: {
   member_id: string;
   shipment_ids: string[];
   discount_amount?: number;
+  tax_enabled?: boolean;
+  tax_rate?: number;
   notes?: string;
   due_date?: string;
 }) {
@@ -132,9 +134,11 @@ export async function createInvoice(payload: {
   }
 
   const subtotal = shipments.reduce((sum, s) => sum + Number(s.total_bill || 0), 0);
-  const { discount, total } = computeValidatedInvoiceTotal(
+  const { discount, taxRate, taxAmount, total } = computeValidatedInvoiceTotal(
     subtotal,
-    payload.discount_amount
+    payload.discount_amount,
+    Boolean(payload.tax_enabled),
+    payload.tax_enabled ? payload.tax_rate ?? 1.1 : 0
   );
 
   // Auto-generate invoice number: INV-YYYYMMDD-XXXX
@@ -161,6 +165,9 @@ export async function createInvoice(payload: {
       due_date: dueDate,
       subtotal_amount: subtotal,
       discount_amount: discount,
+      tax_enabled: Boolean(payload.tax_enabled && taxAmount > 0),
+      tax_rate: taxRate,
+      tax_amount: taxAmount,
       total_amount: total,
       paid_amount: 0,
       status: 'Unpaid',
@@ -293,4 +300,233 @@ export async function updateInvoicePayment(payload: {
   revalidatePath(`/invoices/${payload.invoiceId}`);
   revalidatePath('/invoices');
   revalidatePath('/shipments');
+}
+
+/* Server Action [PUT]: Memperbarui Invoice yang masih berstatus 'Unpaid' (belum ada pembayaran): menambah/melepas STT, mengubah jatuh tempo, diskon, PPN, & catatan. */
+export async function updateInvoice(
+  invoiceId: string,
+  payload: {
+    shipment_ids: string[];
+    discount_amount?: number;
+    tax_enabled?: boolean;
+    tax_rate?: number;
+    notes?: string;
+    due_date?: string;
+  }
+) {
+  const auth = await requireInvoiceManager();
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+
+  const uniqueIds = Array.from(new Set(payload.shipment_ids || [])).filter(Boolean);
+  if (uniqueIds.length === 0) {
+    throw new Error('Pilih minimal 1 resi STT pada invoice.');
+  }
+
+  // 1. Cek invoice & pastikan belum terkunci (masih Unpaid, paid_amount = 0, & tidak dikunci manual)
+  const { data: existing, error: invErr } = await supabase
+    .from('invoices')
+    .select('id, member_id, status, paid_amount, due_date, is_locked')
+    .eq('id', invoiceId)
+    .eq('company_id', companyId)
+    .single();
+
+  if (invErr || !existing) {
+    throw new Error('Invoice tidak ditemukan pada ekspedisi aktif.');
+  }
+
+  if (existing.status !== 'Unpaid' || Number(existing.paid_amount || 0) > 0) {
+    throw new Error(
+      'Invoice ini terkunci otomatis karena sudah ada pembayaran atau sudah dibatalkan.'
+    );
+  }
+  if (existing.is_locked) {
+    throw new Error(
+      'Invoice ini sedang dikunci manual. Minta Master Admin untuk membuka kunci terlebih dahulu.'
+    );
+  }
+
+  // 2. Validasi seluruh STT yang dipilih milik tenant, belum dihapus, dan tidak terikat invoice lain
+  const { data: shipments, error: shipmentsError } = await supabase
+    .from('shipments')
+    .select('id, total_bill, invoice_id, member_id, deleted_at')
+    .in('id', uniqueIds)
+    .eq('company_id', companyId)
+    .is('deleted_at', null);
+
+  if (shipmentsError || !shipments || shipments.length !== uniqueIds.length) {
+    throw new Error(
+      'Sebagian resi tidak valid, sudah dihapus, atau bukan milik ekspedisi aktif.'
+    );
+  }
+
+  if (shipments.some((s) => s.invoice_id && s.invoice_id !== invoiceId)) {
+    throw new Error('Salah satu resi yang dipilih sudah terikat pada invoice lain.');
+  }
+
+  if (shipments.some((s) => s.member_id !== existing.member_id)) {
+    throw new Error('Semua resi dalam 1 invoice harus milik member yang sama.');
+  }
+
+  const subtotal = shipments.reduce((sum, s) => sum + Number(s.total_bill || 0), 0);
+  const { discount, taxRate, taxAmount, total } = computeValidatedInvoiceTotal(
+    subtotal,
+    payload.discount_amount,
+    Boolean(payload.tax_enabled),
+    payload.tax_enabled ? payload.tax_rate ?? 1.1 : 0
+  );
+
+  // 3. Update header invoice
+  const { error: updateErr } = await supabase
+    .from('invoices')
+    .update({
+      due_date: payload.due_date || existing.due_date,
+      subtotal_amount: subtotal,
+      discount_amount: discount,
+      tax_enabled: Boolean(payload.tax_enabled && taxAmount > 0),
+      tax_rate: taxRate,
+      tax_amount: taxAmount,
+      total_amount: total,
+      notes: payload.notes?.trim() || null,
+    })
+    .eq('id', invoiceId)
+    .eq('company_id', companyId);
+
+  if (updateErr) {
+    throw new Error(
+      safeActionErrorMessage(
+        'updateInvoice',
+        updateErr,
+        'Gagal memperbarui invoice.'
+      )
+    );
+  }
+
+  // 4. Lepas STT lama yang tidak lagi dipilih, lalu ikat seluruh STT terpilih
+  await supabase
+    .from('shipments')
+    .update({ invoice_id: null })
+    .eq('invoice_id', invoiceId)
+    .eq('company_id', companyId);
+
+  await supabase
+    .from('shipments')
+    .update({ invoice_id: invoiceId })
+    .in('id', uniqueIds)
+    .eq('company_id', companyId);
+
+  revalidatePath('/invoices');
+  revalidatePath(`/invoices/${invoiceId}`);
+  revalidatePath('/shipments');
+}
+
+/* Server Action [PATCH]: Membatalkan (soft-cancel) Invoice berstatus 'Unpaid' dan otomatis melepas seluruh STT di dalamnya (invoice_id = null) agar bisa ditagihkan kembali. */
+export async function cancelInvoice(invoiceId: string) {
+  const auth = await requireInvoiceManager();
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+
+  const { data: existing, error: invErr } = await supabase
+    .from('invoices')
+    .select('id, status, paid_amount, is_locked')
+    .eq('id', invoiceId)
+    .eq('company_id', companyId)
+    .single();
+
+  if (invErr || !existing) {
+    throw new Error('Invoice tidak ditemukan pada ekspedisi aktif.');
+  }
+
+  if (existing.status !== 'Unpaid' || Number(existing.paid_amount || 0) > 0) {
+    throw new Error(
+      'Hanya invoice berstatus Unpaid (belum ada pembayaran) yang dapat dibatalkan.'
+    );
+  }
+  if (existing.is_locked) {
+    throw new Error(
+      'Invoice ini sedang dikunci manual. Minta Master Admin untuk membuka kunci terlebih dahulu.'
+    );
+  }
+
+  // 1. Lepas semua STT dari invoice ini agar kembali tersedia
+  await supabase
+    .from('shipments')
+    .update({ invoice_id: null })
+    .eq('invoice_id', invoiceId)
+    .eq('company_id', companyId);
+
+  // 2. Tandai status invoice menjadi Cancelled
+  const { error: cancelErr } = await supabase
+    .from('invoices')
+    .update({ status: 'Cancelled' })
+    .eq('id', invoiceId)
+    .eq('company_id', companyId);
+
+  if (cancelErr) {
+    throw new Error(
+      safeActionErrorMessage(
+        'cancelInvoice',
+        cancelErr,
+        'Gagal membatalkan invoice.'
+      )
+    );
+  }
+
+  revalidatePath('/invoices');
+  revalidatePath(`/invoices/${invoiceId}`);
+  revalidatePath('/shipments');
+}
+
+/* Server Action [PATCH]: Mengunci atau membuka kunci manual pada Invoice Unpaid (Kunci boleh Finance/Master Admin; Buka Kunci khusus Master Admin). */
+export async function toggleInvoiceLock(invoiceId: string, lock: boolean) {
+  const auth = await requireInvoiceManager();
+  if (!lock && !auth.isMasterAdmin) {
+    throw new Error(
+      'Hanya Master Admin yang berwenang membuka kunci Invoice.'
+    );
+  }
+
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+
+  const { data: existing, error: invErr } = await supabase
+    .from('invoices')
+    .select('id, status, paid_amount')
+    .eq('id', invoiceId)
+    .eq('company_id', companyId)
+    .single();
+
+  if (invErr || !existing) {
+    throw new Error('Invoice tidak ditemukan pada ekspedisi aktif.');
+  }
+
+  if (existing.status !== 'Unpaid' || Number(existing.paid_amount || 0) > 0) {
+    throw new Error(
+      'Invoice yang sudah ada pembayaran atau dibatalkan terkunci permanen dan tidak bisa diubah status kuncinya.'
+    );
+  }
+
+  const userName = auth.profile?.full_name || auth.email || 'Admin';
+  const { error } = await supabase
+    .from('invoices')
+    .update({
+      is_locked: lock,
+      locked_at: lock ? new Date().toISOString() : null,
+      locked_by_name: lock ? userName : null,
+    })
+    .eq('id', invoiceId)
+    .eq('company_id', companyId);
+
+  if (error) {
+    throw new Error(
+      safeActionErrorMessage(
+        'toggleInvoiceLock',
+        error,
+        'Gagal memperbarui status kunci invoice. Pastikan migrasi SQL terbaru sudah dijalankan.'
+      )
+    );
+  }
+
+  revalidatePath('/invoices');
+  revalidatePath(`/invoices/${invoiceId}`);
 }

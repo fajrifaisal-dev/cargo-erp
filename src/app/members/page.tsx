@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react';
+import { Clock, Download } from 'lucide-react';
 import { getMembers } from '@/app/actions/members';
 import { MemberModal } from '@/components/members/MemberModal';
 import { ImportMemberModal } from '@/components/members/ImportMemberModal';
@@ -17,7 +17,14 @@ export default async function MembersPage() {
         subtitle="Daftar pelanggan korporat repeat-shipper dengan plafon kredit dan termin pembayaran (TOP)."
         badge={`${members.length} Member`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/members/export"
+              className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Excel</span>
+            </a>
             <ImportMemberModal />
             <MemberModal mode="create" />
           </div>

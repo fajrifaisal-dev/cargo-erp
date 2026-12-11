@@ -1,19 +1,22 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createManifest } from '@/app/actions/manifests';
 import { ArrowLeft, Ship, Save } from 'lucide-react';
 import Link from 'next/link';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
-export function CreateManifestForm() {
+interface CreateManifestFormProps {
+  regions?: Array<{ city: string; province?: string }>;
+}
+
+export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [manifestNumber, setManifestNumber] = useState(
-    `DM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`
-  );
+  const [manifestNumber, setManifestNumber] = useState('');
   const [vendorName, setVendorName] = useState('PT. Meratus Line');
   const [vesselName, setVesselName] = useState('');
   const [destinationCity, setDestinationCity] = useState('Makassar');
@@ -22,11 +25,29 @@ export function CreateManifestForm() {
   );
   const [vendorCost, setVendorCost] = useState<number>(0);
 
+  const cityOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ value: string; label: string; subLabel?: string }> = [];
+    for (const r of regions) {
+      const city = r.city?.trim();
+      if (!city) continue;
+      const key = city.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({
+        value: city,
+        label: city,
+        subLabel: r.province || undefined,
+      });
+    }
+    return list;
+  }, [regions]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!manifestNumber.trim() || !vendorName.trim() || !destinationCity.trim()) {
+    if (!vendorName.trim() || !destinationCity.trim()) {
       setErrorMsg('Semua kolom bertanda * wajib diisi');
       return;
     }
@@ -34,7 +55,7 @@ export function CreateManifestForm() {
     startTransition(async () => {
       try {
         const created = await createManifest({
-          manifest_number: manifestNumber.trim(),
+          manifest_number: manifestNumber.trim() || undefined,
           vendor_name: vendorName.trim(),
           vessel_name: vesselName.trim() || undefined,
           destination_city: destinationCity.trim(),
@@ -88,14 +109,17 @@ export function CreateManifestForm() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
             <label className="block text-slate-600 font-semibold mb-1">
-              Nomor Manifest (DM) *
+              Nomor Manifest (DM){' '}
+              <span className="text-[10px] font-normal text-slate-400">
+                (Kosongkan untuk otomatis)
+              </span>
             </label>
             <input
               type="text"
               value={manifestNumber}
               onChange={(e) => setManifestNumber(e.target.value)}
+              placeholder="Auto: DM-DST-0001-11-12-2026"
               className={`${inputCls} font-mono`}
-              required
             />
           </div>
 
@@ -155,13 +179,13 @@ export function CreateManifestForm() {
             <label className="block text-slate-600 font-semibold mb-1">
               Kota Pelabuhan Tujuan *
             </label>
-            <input
-              type="text"
+            <SearchableSelect
+              options={cityOptions}
               value={destinationCity}
-              onChange={(e) => setDestinationCity(e.target.value)}
-              placeholder="Makassar, Ambon, Jayapura, Sorong..."
-              className={`${inputCls} font-bold text-brand`}
-              required
+              onChange={setDestinationCity}
+              placeholder="-- Pilih Kota Pelabuhan Tujuan --"
+              searchPlaceholder="Cari kota/provinsi atau ketik manual..."
+              allowCustom
             />
           </div>
 

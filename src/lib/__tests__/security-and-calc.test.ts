@@ -6,6 +6,7 @@ import {
   formatDateDDMMYYYY,
   getTenantPrefix,
   safeActionErrorMessage,
+  terbilangRupiah,
 } from '../utils';
 import {
   canRoleManageInvoices,
@@ -60,6 +61,19 @@ describe('Cargo Calculations & Tenant Formatting', () => {
       'CMJ'
     );
     assert.equal(formatDateDDMMYYYY('2026-11-11'), '11-11-2026');
+  });
+
+  it('converts Rupiah amounts into accurate Indonesian Terbilang words', () => {
+    assert.equal(terbilangRupiah(0), 'Nol Rupiah');
+    assert.equal(terbilangRupiah(1500), 'Seribu Lima Ratus Rupiah');
+    assert.equal(
+      terbilangRupiah(25_200_000),
+      'Dua Puluh Lima Juta Dua Ratus Ribu Rupiah'
+    );
+    assert.equal(
+      terbilangRupiah(111_111_000),
+      'Seratus Sebelas Juta Seratus Sebelas Ribu Rupiah'
+    );
   });
 });
 
@@ -118,12 +132,41 @@ describe('Server Financial Validation & RBAC Guards', () => {
     assert.throws(() => sanitizeNonNegativeFloat(-0.5, 'Berat'), /tidak valid/i);
   });
 
-  it('prevents invoice discounts greater than subtotal', () => {
+  it('prevents invoice discounts greater than subtotal and supports optional PPN (e.g. 1.1%)', () => {
     const ok = computeValidatedInvoiceTotal(100000, 25000);
-    assert.deepEqual(ok, { discount: 25000, total: 75000 });
+    assert.deepEqual(ok, {
+      discount: 25000,
+      dpp: 75000,
+      taxRate: 0,
+      taxAmount: 0,
+      total: 75000,
+    });
+
+    const withPpn = computeValidatedInvoiceTotal(10_000_000, 500_000, true, 1.1);
+    assert.deepEqual(withPpn, {
+      discount: 500_000,
+      dpp: 9_500_000,
+      taxRate: 1.1,
+      taxAmount: 104_500,
+      total: 9_604_500,
+    });
+
+    const withoutPpn = computeValidatedInvoiceTotal(10_000_000, 500_000, false, 1.1);
+    assert.deepEqual(withoutPpn, {
+      discount: 500_000,
+      dpp: 9_500_000,
+      taxRate: 0,
+      taxAmount: 0,
+      total: 9_500_000,
+    });
+
     assert.throws(
       () => computeValidatedInvoiceTotal(100000, 150000),
       /melebihi subtotal/i
+    );
+    assert.throws(
+      () => computeValidatedInvoiceTotal(100000, 0, true, 150),
+      /Tarif PPN/i
     );
   });
 

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getInvoiceById } from '@/app/actions/invoices';
 import { getCompanySettings } from '@/app/actions/companies';
-import { formatRupiah, formatDateIndo } from '@/lib/utils';
+import { formatRupiah, formatDateIndo, terbilangRupiah } from '@/lib/utils';
 import { PrintButton } from '@/components/print/PrintButton';
 
 export const revalidate = 0;
@@ -115,8 +115,14 @@ export default async function PrintInvoicePage({
           </thead>
           <tbody>
             {shipments.map((s, idx) => {
+              const isBorongan = s.chargeable_type === 'Borongan';
               const sItems = s.items || [];
-              const sKg = sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
+              const sKoli = isBorongan
+                ? Number(s.borongan_koli || 0)
+                : sItems.length;
+              const sKg = isBorongan
+                ? Number(s.borongan_kg || 0)
+                : sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
 
               return (
                 <tr key={s.id} className="border-b border-black">
@@ -128,7 +134,7 @@ export default async function PrintInvoicePage({
                     <div className="text-[9px]">{s.destination_city}</div>
                   </td>
                   <td className="p-1.5 border-r border-black">{s.goods_description}</td>
-                  <td className="p-1.5 border-r border-black text-center">{sItems.length}</td>
+                  <td className="p-1.5 border-r border-black text-center">{sKoli}</td>
                   <td className="p-1.5 border-r border-black text-right">{sKg} Kg</td>
                   <td className="p-1.5 text-right font-bold">{formatRupiah(s.total_bill)}</td>
                 </tr>
@@ -136,6 +142,14 @@ export default async function PrintInvoicePage({
             })}
           </tbody>
         </table>
+
+        {/* Terbilang */}
+        <div className="border border-black bg-gray-50 px-2.5 py-1.5 text-[10px]">
+          <span className="font-bold uppercase">Terbilang: </span>
+          <span className="italic font-semibold">
+            # {terbilangRupiah(invoice.total_amount)} #
+          </span>
+        </div>
 
         {/* Totals & Notes */}
         <div className="grid grid-cols-2 gap-4 border-t border-black pt-3 text-[10px]">
@@ -157,6 +171,12 @@ export default async function PrintInvoicePage({
               <div className="flex justify-between">
                 <span>Potongan / Diskon:</span>
                 <span>-{formatRupiah(invoice.discount_amount)}</span>
+              </div>
+            )}
+            {Number(invoice.tax_amount || 0) > 0 && (
+              <div className="flex justify-between">
+                <span>PPN ({Number(invoice.tax_rate || 0)}%):</span>
+                <span>+{formatRupiah(Number(invoice.tax_amount || 0))}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-xs border-t border-black pt-1">

@@ -40,15 +40,20 @@ export interface ShipmentReportMetrics {
 }
 
 export function computeShipmentMetrics(s: Shipment): ShipmentReportMetrics {
+  const isBorongan = s.chargeable_type === 'Borongan';
   const items = s.items || [];
   let actualKg = 0;
   let cbm = 0;
-  for (const it of items) {
-    actualKg += Number(it.actual_kg || 0);
-    cbm += Number(it.volume_cbm || 0);
+  if (isBorongan) {
+    actualKg = Number(s.borongan_kg || 0);
+  } else {
+    for (const it of items) {
+      actualKg += Number(it.actual_kg || 0);
+      cbm += Number(it.volume_cbm || 0);
+    }
   }
   return {
-    koli: items.length,
+    koli: isBorongan ? Number(s.borongan_koli || 0) : items.length,
     actualKg: Math.round(actualKg * 100) / 100,
     cbm: Math.round(cbm * 1000) / 1000,
     totalBill: Number(s.total_bill || 0),
@@ -96,6 +101,7 @@ export function computeManifestsTotals(
 export interface InvoicesTotals {
   subtotal: number;
   discount: number;
+  taxAmount: number;
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
@@ -109,6 +115,7 @@ export function computeInvoicesTotals(invoices: Invoice[]): InvoicesTotals {
       return {
         subtotal: acc.subtotal + Number(inv.subtotal_amount || 0),
         discount: acc.discount + Number(inv.discount_amount || 0),
+        taxAmount: acc.taxAmount + Number(inv.tax_amount || 0),
         totalAmount: acc.totalAmount + total,
         paidAmount: acc.paidAmount + paid,
         remainingAmount: acc.remainingAmount + Math.max(0, total - paid),
@@ -117,6 +124,7 @@ export function computeInvoicesTotals(invoices: Invoice[]): InvoicesTotals {
     {
       subtotal: 0,
       discount: 0,
+      taxAmount: 0,
       totalAmount: 0,
       paidAmount: 0,
       remainingAmount: 0,

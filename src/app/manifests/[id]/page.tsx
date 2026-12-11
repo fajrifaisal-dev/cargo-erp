@@ -27,12 +27,18 @@ export default async function ManifestDetailPage({
   params,
 }: ManifestDetailPageProps) {
   const { id } = await params;
-  const [manifest, pendingShipments] = await Promise.all([
+  const [manifest, allShipments] = await Promise.all([
     getManifestById(id),
-    getShipments({ status: 'Pending' }),
+    getShipments(),
   ]);
 
   if (!manifest) notFound();
+
+  const assignableShipments = allShipments.filter(
+    (s) =>
+      !s.manifest_id &&
+      (s.shipment_status === 'Pending' || s.shipment_status === 'Muat Kapal')
+  );
 
   const assignedShipments = manifest.shipments || [];
 
@@ -42,10 +48,15 @@ export default async function ManifestDetailPage({
 
   assignedShipments.forEach((s) => {
     totalRevenue += Number(s.total_bill || 0);
-    (s.items || []).forEach((item) => {
-      totalKoli += 1;
-      totalWeight += Number(item.actual_kg || 0);
-    });
+    if (s.chargeable_type === 'Borongan') {
+      totalKoli += Number(s.borongan_koli || 0);
+      totalWeight += Number(s.borongan_kg || 0);
+    } else {
+      (s.items || []).forEach((item) => {
+        totalKoli += 1;
+        totalWeight += Number(item.actual_kg || 0);
+      });
+    }
   });
 
   const vendorCost = Number(manifest.vendor_cost || 0);
@@ -70,7 +81,7 @@ export default async function ManifestDetailPage({
             <AssignShipmentsModal
               manifestId={manifest.id}
               destinationCity={manifest.destination_city}
-              availableShipments={pendingShipments}
+              availableShipments={assignableShipments}
             />
 
             <Link
@@ -213,8 +224,14 @@ export default async function ManifestDetailPage({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {assignedShipments.map((s) => {
+                    const isBorongan = s.chargeable_type === 'Borongan';
                     const sItems = s.items || [];
-                    const sKg = sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
+                    const sKoli = isBorongan
+                      ? Number(s.borongan_koli || 0)
+                      : sItems.length;
+                    const sKg = isBorongan
+                      ? Number(s.borongan_kg || 0)
+                      : sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
 
                     return (
                       <tr key={s.id} className="hover:bg-slate-50/70">
@@ -227,7 +244,7 @@ export default async function ManifestDetailPage({
                         <td className="py-2.5 px-3 text-gray-900">{s.receiver_name}</td>
                         <td className="py-2.5 px-3 text-slate-600">{s.goods_description}</td>
                         <td className="py-2.5 px-3 text-slate-600 tabular-nums">
-                          {sItems.length} Koli • {sKg} Kg
+                          {sKoli} Koli • {sKg} Kg
                         </td>
                         <td className="py-2.5 px-3 font-bold text-gray-900 tabular-nums">
                           {formatRupiah(s.total_bill)}

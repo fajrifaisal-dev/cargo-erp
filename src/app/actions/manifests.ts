@@ -2,8 +2,14 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { formatSupabaseError, safeActionErrorMessage } from '@/lib/utils';
+import {
+  formatDateDDMMYYYY,
+  formatSupabaseError,
+  getTenantPrefix,
+  safeActionErrorMessage,
+} from '@/lib/utils';
 import { requireTenantAccess } from '@/lib/auth';
+import { logShipmentStatusChange } from '@/lib/shipment-audit';
 import { ManifestShipment } from '@/types/database';
 
 interface RawManifestRow extends Omit<ManifestShipment, 'shipments'> {
@@ -12,6 +18,9 @@ interface RawManifestRow extends Omit<ManifestShipment, 'shipments'> {
     receipt_number: string;
     destination_city: string;
     goods_description: string;
+    chargeable_type?: 'Weight' | 'Volume' | 'Flat' | 'Borongan' | null;
+    borongan_koli?: number | null;
+    borongan_kg?: number | null;
     total_bill: number;
     items?: Array<{
       id: string;
@@ -42,6 +51,9 @@ export async function getManifests(options?: {
         receipt_number,
         destination_city,
         goods_description,
+        chargeable_type,
+        borongan_koli,
+        borongan_kg,
         total_bill,
         items:shipment_items(id, package_type, actual_kg, volume_cbm)
       )
@@ -80,11 +92,16 @@ export async function getManifests(options?: {
     let totalCbm = 0;
 
     shipments.forEach((s) => {
-      (s.items || []).forEach((item) => {
-        totalPackages += 1;
-        totalWeight += Number(item.actual_kg || 0);
-        totalCbm += Number(item.volume_cbm || 0);
-      });
+      if (s.chargeable_type === 'Borongan') {
+        totalPackages += Number(s.borongan_koli || 0);
+        totalWeight += Number(s.borongan_kg || 0);
+      } else {
+        (s.items || []).forEach((item) => {
+          totalPackages += 1;
+          totalWeight += Number(item.actual_kg || 0);
+          totalCbm += Number(item.volume_cbm || 0);
+        });
+      }
     });
 
     return {
@@ -124,9 +141,9 @@ export async function getManifestById(id: string) {
   return data as ManifestShipment;
 }
 
-/* Server Action [POST]: Membuat dokumen Manifest (DM) baru ke tabel manifest_shipments dengan status awal 'Transit'. */
+/* Server Action [POST]: Membuat dokumen Manifest (DM) baru ke tabel manifest_shipments dengan status awal 'Transit'; nomor DM otomatis digenerate (DM-PREFIX-0001-DD-MM-YYYY) jika kosong. */
 export async function createManifest(payload: {
-  manifest_number: string;
+  manifest_number?: string;
   vendor_name: string;
   vessel_name?: string;
   destination_city: string;
@@ -137,13 +154,38 @@ export async function createManifest(payload: {
   const supabase = await createClient();
   const companyId = auth.activeCompanyId;
 
+  let manifestNumber = payload.manifest_number?.trim() || '';
+  if (!manifestNumber) {
+    const [{ data: company }, { count }] = await Promise.all([
+      supabase
+        .from('companies')
+        .select('name, slug')
+        .eq('id', companyId)
+        .single(),
+      supabase
+        .from('manifest_shipments')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId),
+    ]);
+
+    const prefix = getTenantPrefix({
+      slug: company?.slug,
+      name: company?.name,
+    });
+    const dateSuffix = formatDateDDMMYYYY(
+      payload.departure_date || new Date().toISOString().slice(0, 10)
+    );
+    const nextSeq = String((count || 0) + 1).padStart(4, '0');
+    manifestNumber = `DM-${prefix}-${nextSeq}-${dateSuffix}`;
+  }
+
   const vendorCost = Math.max(0, Math.round(Number(payload.vendor_cost || 0)));
 
   const { data, error } = await supabase
     .from('manifest_shipments')
     .insert({
       company_id: companyId,
-      manifest_number: payload.manifest_number,
+      manifest_number: manifestNumber,
       vendor_name: payload.vendor_name,
       vessel_name: payload.vessel_name || null,
       destination_city: payload.destination_city,
@@ -195,6 +237,16 @@ export async function assignShipmentsToManifest(
     );
   }
 
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds,
+    previousStatus: 'Pending',
+    newStatus: 'Muat Kapal',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Dimasukkan ke Daftar Muat (Manifest)',
+  });
+
   revalidatePath('/manifests');
   revalidatePath(`/manifests/${manifestId}`);
   revalidatePath('/shipments');
@@ -227,6 +279,16 @@ export async function removeShipmentFromManifest(
     );
   }
 
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds: [shipmentId],
+    previousStatus: 'Muat Kapal',
+    newStatus: 'Pending',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Dikeluarkan dari Manifest',
+  });
+
   revalidatePath(`/manifests/${manifestId}`);
   revalidatePath('/manifests');
   revalidatePath('/shipments');
@@ -258,11 +320,30 @@ export async function updateManifestStatus(
 
   // If status is Arrived or Completed, optionally update assigned shipments status
   if (status === 'Arrived') {
+    const { data: affected } = await supabase
+      .from('shipments')
+      .select('id')
+      .eq('manifest_id', manifestId)
+      .eq('company_id', auth.activeCompanyId);
+
     await supabase
       .from('shipments')
       .update({ shipment_status: 'Tiba Pelabuhan' })
       .eq('manifest_id', manifestId)
       .eq('company_id', auth.activeCompanyId);
+
+    const affectedIds = (affected || []).map((s) => s.id);
+    if (affectedIds.length > 0) {
+      await logShipmentStatusChange({
+        companyId: auth.activeCompanyId,
+        shipmentIds: affectedIds,
+        previousStatus: 'Muat Kapal',
+        newStatus: 'Tiba Pelabuhan',
+        userId: auth.userId,
+        userName: auth.profile?.full_name || auth.email || 'Admin',
+        notes: 'Manifest tiba di pelabuhan tujuan',
+      });
+    }
   }
 
   revalidatePath('/manifests');

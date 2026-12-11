@@ -41,6 +41,9 @@ interface RawPublicShipmentRow {
   service_type: string;
   transport_via: string;
   goods_description: string;
+  chargeable_type?: 'Weight' | 'Volume' | 'Flat' | 'Borongan' | null;
+  borongan_koli?: number | null;
+  borongan_kg?: number | null;
   shipment_status: PublicTrackingData['shipment_status'];
   received_date: string | null;
   receiver_person: string | null;
@@ -89,6 +92,9 @@ export async function getPublicShipmentTracking(
     service_type,
     transport_via,
     goods_description,
+    chargeable_type,
+    borongan_koli,
+    borongan_kg,
     shipment_status,
     received_date,
     receiver_person,
@@ -124,15 +130,14 @@ export async function getPublicShipmentTracking(
   }
 
   const row = data as unknown as RawPublicShipmentRow;
+  const isBorongan = row.chargeable_type === 'Borongan';
   const items = row.items || [];
-  const totalWeight = items.reduce(
-    (sum, it) => sum + Number(it.actual_kg || 0),
-    0
-  );
-  const totalCbm = items.reduce(
-    (sum, it) => sum + Number(it.volume_cbm || 0),
-    0
-  );
+  const totalWeight = isBorongan
+    ? Number(row.borongan_kg || 0)
+    : items.reduce((sum, it) => sum + Number(it.actual_kg || 0), 0);
+  const totalCbm = isBorongan
+    ? 0
+    : items.reduce((sum, it) => sum + Number(it.volume_cbm || 0), 0);
 
   return {
     receipt_number: row.receipt_number,
@@ -147,7 +152,7 @@ export async function getPublicShipmentTracking(
     shipment_status: row.shipment_status,
     received_date: row.received_date,
     receiver_person: row.receiver_person,
-    total_koli: items.length,
+    total_koli: isBorongan ? Number(row.borongan_koli || 0) : items.length,
     total_weight_kg: Math.round(totalWeight * 100) / 100,
     total_cbm: Math.round(totalCbm * 1000) / 1000,
     company_name: row.company?.name || 'Ekspedisi Cargo',
