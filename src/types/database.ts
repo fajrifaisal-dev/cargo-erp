@@ -186,7 +186,7 @@ export interface BlogPost {
   updated_at: string;
 }
 
-export type TenantRole = 'finance' | 'marketing';
+export type TenantRole = 'director' | 'finance' | 'marketing';
 export type UserRole = 'master_admin' | TenantRole;
 
 export interface Profile {

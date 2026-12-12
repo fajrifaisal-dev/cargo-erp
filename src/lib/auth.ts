@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import {
+  canRoleManageBrand,
   canRoleManageInvoices,
   canRoleManageSystem,
   resolveAuthorizedCompany,
@@ -31,6 +32,7 @@ export interface AuthContext {
   needsMfaVerification: boolean;
   mfaEnabled: boolean;
   canManageSystem: boolean;
+  canManageBrand: boolean;
   canManageInvoices: boolean;
   canViewInvoices: boolean;
   canManagePaymentStatus: boolean;
@@ -98,6 +100,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   }
 
   const canManageInvoices = canRoleManageInvoices(activeRole);
+  const canManageBrand = canRoleManageBrand(activeRole);
   const activePlanTier: PlanTier =
     activeCompany?.plan_tier === 'pro' ? 'pro' : 'standard';
 
@@ -116,6 +119,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     needsMfaVerification,
     mfaEnabled,
     canManageSystem: canRoleManageSystem(isMasterAdmin),
+    canManageBrand,
     canManageInvoices,
     canViewInvoices: Boolean(activeRole),
     canManagePaymentStatus: canManageInvoices,
@@ -137,11 +141,22 @@ export async function requireAuth(): Promise<AuthContext> {
   return ctx;
 }
 
-/* Guard Master Admin: Menolak request jika pemanggil bukan Master Admin (dipakai untuk manajemen ekspedisi, user, wilayah, dan sakelar Versi Pro). */
+/* Guard Master Admin: Menolak request jika pemanggil bukan Master Admin (dipakai untuk manajemen ekspedisi multi-tenant, wilayah global, dan sakelar Versi Pro). */
 export async function requireMasterAdmin(): Promise<AuthContext> {
   const ctx = await requireAuth();
   if (!ctx.isMasterAdmin) {
     throw new Error('Akses ditolak: fitur ini khusus Master Admin.');
+  }
+  return ctx;
+}
+
+/* Guard Admin Brand (Master Admin atau Direktur): Mengizinkan pengelolaan pengaturan ekspedisi aktif, user staf di tenant aktif, dan buka kunci invoice. */
+export async function requireBrandManager(): Promise<AuthContext> {
+  const ctx = await requireAuth();
+  if (!ctx.activeCompanyId || !ctx.canManageBrand) {
+    throw new Error(
+      'Akses ditolak: fitur ini khusus Direktur atau Master Admin.'
+    );
   }
   return ctx;
 }

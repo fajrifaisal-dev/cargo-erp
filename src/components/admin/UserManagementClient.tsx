@@ -24,12 +24,14 @@ interface UserManagementClientProps {
   users: UserWithMemberships[];
   companies: Company[];
   adminKeyConfigured: boolean;
+  actorIsMasterAdmin?: boolean;
 }
 
 export function UserManagementClient({
   users,
   companies,
   adminKeyConfigured,
+  actorIsMasterAdmin = true,
 }: UserManagementClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -80,7 +82,10 @@ export function UserManagementClient({
 
   const buildMembershipsList = () =>
     Object.entries(tenantRoles)
-      .filter(([, role]) => role === 'finance' || role === 'marketing')
+      .filter(
+        ([, role]) =>
+          role === 'director' || role === 'finance' || role === 'marketing'
+      )
       .map(([company_id, role]) => ({
         company_id,
         role: role as TenantRole,
@@ -206,13 +211,16 @@ export function UserManagementClient({
                           <span
                             key={m.id}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold ${
-                              m.role === 'finance'
+                              m.role === 'director'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                : m.role === 'finance'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : 'bg-sky-50 text-sky-700 border-sky-200'
                             }`}
                           >
                             <Building2 className="w-3 h-3" />
-                            {m.company?.name || 'Tenant'}: {m.role.toUpperCase()}
+                            {m.company?.name || 'Tenant'}:{' '}
+                            {m.role === 'director' ? 'DIREKTUR' : m.role.toUpperCase()}
                           </span>
                         ))}
                       </div>
@@ -344,29 +352,33 @@ export function UserManagementClient({
                 </div>
               )}
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <label className="flex items-center gap-2 font-bold text-gray-900 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isMasterAdmin}
-                    onChange={(e) => setIsMasterAdmin(e.target.checked)}
-                    className="rounded border-slate-300"
-                  />
-                  <span>Jadikan Master Admin (Akses Semua Tenant & Kelola User)</span>
-                </label>
+              {(actorIsMasterAdmin || modalMode === 'edit') && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  {actorIsMasterAdmin && (
+                    <label className="flex items-center gap-2 font-bold text-gray-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isMasterAdmin}
+                        onChange={(e) => setIsMasterAdmin(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      <span>Jadikan Master Admin (Akses Semua Tenant &amp; Kelola User)</span>
+                    </label>
+                  )}
 
-                {modalMode === 'edit' && (
-                  <label className="flex items-center gap-2 font-bold text-gray-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isActive}
-                      onChange={(e) => setIsActive(e.target.checked)}
-                      className="rounded border-slate-300"
-                    />
-                    <span>Akun Aktif (Bisa Login)</span>
-                  </label>
-                )}
-              </div>
+                  {modalMode === 'edit' && (
+                    <label className="flex items-center gap-2 font-bold text-gray-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isActive}
+                        onChange={(e) => setIsActive(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      <span>Akun Aktif (Bisa Login)</span>
+                    </label>
+                  )}
+                </div>
+              )}
 
               {!isMasterAdmin && (
                 <div className="space-y-2">
@@ -398,6 +410,9 @@ export function UserManagementClient({
                           className="h-8 px-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
                         >
                           <option value="">Tidak Ada Akses</option>
+                          {actorIsMasterAdmin && (
+                            <option value="director">Direktur (Admin Brand)</option>
+                          )}
                           <option value="finance">Finance (Full Invoice)</option>
                           <option value="marketing">Marketing (Invoice Lihat Saja)</option>
                         </select>

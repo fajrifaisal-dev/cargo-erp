@@ -12,6 +12,7 @@ import {
   ACTIVE_COMPANY_COOKIE,
   getAuthContext,
   requireAuth,
+  requireBrandManager,
   requireMasterAdmin,
 } from '@/lib/auth';
 import { Company, PlanTier } from '@/types/database';
@@ -188,10 +189,51 @@ export async function updateCompanyById(
   return data as Company;
 }
 
-/* Server Action [PUT]: Memperbarui pengaturan perusahaan ekspedisi yang sedang aktif melalui halaman /settings (khusus Master Admin). */
+/* Server Action [PUT]: Memperbarui pengaturan perusahaan ekspedisi yang sedang aktif melalui halaman /settings (Master Admin & Direktur ekspedisi terkait). */
 export async function updateCompanySettings(payload: Partial<Company>) {
-  const auth = await requireMasterAdmin();
-  return updateCompanyById(auth.activeCompanyId || DEFAULT_COMPANY_ID, payload);
+  const auth = await requireBrandManager();
+  const targetId = auth.activeCompanyId || DEFAULT_COMPANY_ID;
+  const supabase = await createClient();
+
+  const updateFields: Record<string, unknown> = {
+    name: payload.name,
+    phone: payload.phone || null,
+    address: payload.address || null,
+    logo_url: payload.logo_url || null,
+    bank_account: payload.bank_account || null,
+    brand_color: payload.brand_color || '#4F46E5',
+    brand_accent: payload.brand_accent || '#4338CA',
+  };
+
+  if (payload.slug && auth.isMasterAdmin) {
+    updateFields.slug = payload.slug
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-|-$/g, '');
+  }
+
+  const { data, error } = await supabase
+    .from('companies')
+    .update(updateFields)
+    .eq('id', targetId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(
+      safeActionErrorMessage(
+        'updateCompanySettings',
+        error,
+        'Gagal memperbarui pengaturan ekspedisi.'
+      )
+    );
+  }
+
+  revalidatePath('/admin/expeditions');
+  revalidatePath('/settings');
+  revalidatePath('/', 'layout');
+  return data as Company;
 }
 
 /* Server Action [DELETE]: Menghapus tenant ekspedisi dari tabel companies (khusus Master Admin) dan membersihkan cookie jika tenant tersebut sedang aktif. */

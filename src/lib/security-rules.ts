@@ -52,15 +52,23 @@ export function computeValidatedInvoiceTotal(
 }
 
 /**
- * RBAC: Master Admin and Finance can create/edit/pay invoices or mark shipments Paid.
+ * RBAC: Master Admin, Director, and Finance can create/edit/pay invoices or mark shipments Paid.
  * Marketing has read-only access to invoices.
  */
 export function canRoleManageInvoices(role: UserRole | null): boolean {
-  return role === 'master_admin' || role === 'finance';
+  return role === 'master_admin' || role === 'director' || role === 'finance';
 }
 
 /**
- * RBAC: Only Master Admin can manage tenants, users, roles, and regions.
+ * RBAC: Master Admin and Director (Admin Brand) can manage their active company's settings,
+ * staff users (Finance/Marketing), and unlock manual invoice locks.
+ */
+export function canRoleManageBrand(role: UserRole | null): boolean {
+  return role === 'master_admin' || role === 'director';
+}
+
+/**
+ * RBAC: Only Master Admin can manage multi-tenant expeditions, Pro plan switches, and global regions.
  */
 export function canRoleManageSystem(isMasterAdmin: boolean): boolean {
   return Boolean(isMasterAdmin);

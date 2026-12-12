@@ -477,12 +477,12 @@ export async function cancelInvoice(invoiceId: string) {
   revalidatePath('/shipments');
 }
 
-/* Server Action [PATCH]: Mengunci atau membuka kunci manual pada Invoice Unpaid (Kunci boleh Finance/Master Admin; Buka Kunci khusus Master Admin). */
+/* Server Action [PATCH]: Mengunci atau membuka kunci manual pada Invoice Unpaid (Kunci boleh Finance/Direktur/Master Admin; Buka Kunci khusus Direktur & Master Admin). */
 export async function toggleInvoiceLock(invoiceId: string, lock: boolean) {
   const auth = await requireInvoiceManager();
-  if (!lock && !auth.isMasterAdmin) {
+  if (!lock && !auth.canManageBrand) {
     throw new Error(
-      'Hanya Master Admin yang berwenang membuka kunci Invoice.'
+      'Hanya Direktur atau Master Admin yang berwenang membuka kunci Invoice.'
     );
   }
 

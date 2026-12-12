@@ -9,7 +9,7 @@ export const revalidate = 0;
 export default async function SettingsPage() {
   const auth = await getAuthContext();
   if (!auth) redirect('/login');
-  if (!auth.isMasterAdmin) redirect('/');
+  if (!auth.canManageBrand) redirect('/');
 
   const company = await getCompanySettings();
 

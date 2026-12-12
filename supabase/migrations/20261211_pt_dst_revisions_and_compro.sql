@@ -95,6 +95,62 @@ ALTER TABLE public.invoices
   ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS locked_by_name TEXT;
 
+-- 3B. Tambah Role 'director' (Direktur / Admin Brand per Ekspedisi) pada company_memberships & RLS
+ALTER TABLE public.company_memberships
+  DROP CONSTRAINT IF EXISTS company_memberships_role_check;
+
+ALTER TABLE public.company_memberships
+  ADD CONSTRAINT company_memberships_role_check
+  CHECK (role IN ('director', 'finance', 'marketing'));
+
+CREATE OR REPLACE FUNCTION public.can_manage_company_invoices(target_company_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.is_master_admin()
+  OR EXISTS (
+    SELECT 1
+    FROM public.company_memberships cm
+    JOIN public.profiles p ON p.id = cm.user_id
+    WHERE cm.user_id = auth.uid()
+      AND cm.company_id = target_company_id
+      AND cm.role IN ('director', 'finance')
+      AND p.is_active = true
+  );
+$$;
+
+DROP POLICY IF EXISTS "companies_director_update" ON public.companies;
+CREATE POLICY "companies_director_update"
+  ON public.companies FOR UPDATE
+  TO authenticated
+  USING (
+    public.is_master_admin()
+    OR EXISTS (
+      SELECT 1
+      FROM public.company_memberships cm
+      JOIN public.profiles p ON p.id = cm.user_id
+      WHERE cm.user_id = auth.uid()
+        AND cm.company_id = companies.id
+        AND cm.role = 'director'
+        AND p.is_active = true
+    )
+  )
+  WITH CHECK (
+    public.is_master_admin()
+    OR EXISTS (
+      SELECT 1
+      FROM public.company_memberships cm
+      JOIN public.profiles p ON p.id = cm.user_id
+      WHERE cm.user_id = auth.uid()
+        AND cm.company_id = companies.id
+        AND cm.role = 'director'
+        AND p.is_active = true
+    )
+  );
+
 -- 4. Tabel Blog / Artikel untuk Web Company Profile (Poin #7)
 CREATE TABLE IF NOT EXISTS public.blog_posts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

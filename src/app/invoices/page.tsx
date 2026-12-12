@@ -36,7 +36,7 @@ export default async function InvoicesPage({ searchParams }: InvoicesPageProps) 
     getAuthContext(),
   ]);
   const canManageInvoices = Boolean(auth?.canManageInvoices);
-  const isMasterAdmin = Boolean(auth?.isMasterAdmin);
+  const canManageBrand = Boolean(auth?.canManageBrand);
 
   return (
     <div>
@@ -231,7 +231,7 @@ export default async function InvoicesPage({ searchParams }: InvoicesPageProps) 
                             paidAmount={Number(inv.paid_amount || 0)}
                             isLocked={Boolean(inv.is_locked)}
                             canManageInvoices={canManageInvoices}
-                            isMasterAdmin={isMasterAdmin}
+                            isMasterAdmin={canManageBrand}
                           />
                         </div>
                       </td>

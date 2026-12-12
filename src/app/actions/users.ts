@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createAdminClient, hasAdminKey } from '@/lib/supabase/admin';
-import { requireMasterAdmin } from '@/lib/auth';
+import { requireBrandManager } from '@/lib/auth';
 import { safeActionErrorMessage } from '@/lib/utils';
 import { Company, CompanyMembership, Profile, TenantRole } from '@/types/database';
 
@@ -14,12 +14,18 @@ export async function getUsersManagementData(): Promise<{
   users: UserWithMemberships[];
   companies: Company[];
   adminKeyConfigured: boolean;
+  isMasterAdmin: boolean;
 }> {
-  await requireMasterAdmin();
+  const actor = await requireBrandManager();
   const adminKeyConfigured = hasAdminKey();
 
   if (!adminKeyConfigured) {
-    return { users: [], companies: [], adminKeyConfigured: false };
+    return {
+      users: [],
+      companies: [],
+      adminKeyConfigured: false,
+      isMasterAdmin: actor.isMasterAdmin,
+    };
   }
 
   const admin = createAdminClient();
@@ -30,21 +36,38 @@ export async function getUsersManagementData(): Promise<{
       admin.from('companies').select('*').order('name', { ascending: true }),
     ]);
 
-  const companyList = (companies || []) as Company[];
-  const companyMap = new Map(companyList.map((c) => [c.id, c]));
+  const allCompanies = (companies || []) as Company[];
+  const companyList = actor.isMasterAdmin
+    ? allCompanies
+    : allCompanies.filter((c) => c.id === actor.activeCompanyId);
+  const companyMap = new Map(allCompanies.map((c) => [c.id, c]));
   const membershipList = (memberships || []) as CompanyMembership[];
 
-  const users: UserWithMemberships[] = ((profiles || []) as Profile[]).map((p) => ({
+  const mappedUsers: UserWithMemberships[] = ((profiles || []) as Profile[]).map((p) => ({
     ...p,
     memberships: membershipList
       .filter((m) => m.user_id === p.id)
+      .filter((m) => actor.isMasterAdmin || m.company_id === actor.activeCompanyId)
       .map((m) => ({
         ...m,
         company: companyMap.get(m.company_id),
       })),
   }));
 
-  return { users, companies: companyList, adminKeyConfigured: true };
+  const users = actor.isMasterAdmin
+    ? mappedUsers
+    : mappedUsers.filter(
+        (u) =>
+          !u.is_master_admin &&
+          u.memberships.some((m) => m.company_id === actor.activeCompanyId)
+      );
+
+  return {
+    users,
+    companies: companyList,
+    adminKeyConfigured: true,
+    isMasterAdmin: actor.isMasterAdmin,
+  };
 }
 
 export async function createUserAccount(payload: {
@@ -55,7 +78,17 @@ export async function createUserAccount(payload: {
   isMasterAdmin: boolean;
   memberships: { company_id: string; role: TenantRole }[];
 }): Promise<void> {
-  await requireMasterAdmin();
+  const actor = await requireBrandManager();
+
+  const targetIsMasterAdmin = actor.isMasterAdmin ? payload.isMasterAdmin : false;
+  const scopedMemberships = actor.isMasterAdmin
+    ? payload.memberships
+    : payload.memberships
+        .filter((m) => m.company_id === actor.activeCompanyId)
+        .map((m) => ({
+          company_id: actor.activeCompanyId,
+          role: m.role === 'director' ? ('finance' as TenantRole) : m.role,
+        }));
 
   const cleanUsername = payload.username.trim().toLowerCase();
   const cleanEmail = payload.email.trim().toLowerCase();
@@ -72,7 +105,7 @@ export async function createUserAccount(payload: {
   if (payload.password.length < 8) {
     throw new Error('Password minimal 8 karakter.');
   }
-  if (!payload.isMasterAdmin && payload.memberships.length === 0) {
+  if (!targetIsMasterAdmin && scopedMemberships.length === 0) {
     throw new Error(
       'User non-Master Admin wajib diberikan minimal 1 tenant ekspedisi dan role.'
     );
@@ -104,7 +137,7 @@ export async function createUserAccount(payload: {
     username: cleanUsername,
     email: cleanEmail,
     full_name: cleanFullName || cleanUsername,
-    is_master_admin: payload.isMasterAdmin,
+    is_master_admin: targetIsMasterAdmin,
     is_active: true,
   });
 
@@ -119,8 +152,8 @@ export async function createUserAccount(payload: {
     );
   }
 
-  if (!payload.isMasterAdmin && payload.memberships.length > 0) {
-    const rows = payload.memberships.map((m) => ({
+  if (!targetIsMasterAdmin && scopedMemberships.length > 0) {
+    const rows = scopedMemberships.map((m) => ({
       user_id: created.user.id,
       company_id: m.company_id,
       role: m.role,
@@ -148,29 +181,53 @@ export async function updateUserAccess(payload: {
   isActive: boolean;
   memberships: { company_id: string; role: TenantRole }[];
 }): Promise<void> {
-  const actor = await requireMasterAdmin();
+  const actor = await requireBrandManager();
 
-  if (actor.userId === payload.userId && (!payload.isActive || !payload.isMasterAdmin)) {
-    throw new Error(
-      'Anda tidak dapat menonaktifkan akun sendiri atau mencabut role Master Admin sendiri.'
-    );
+  if (actor.userId === payload.userId && !payload.isActive) {
+    throw new Error('Anda tidak dapat menonaktifkan akun sendiri.');
+  }
+  if (actor.userId === payload.userId && actor.isMasterAdmin && !payload.isMasterAdmin) {
+    throw new Error('Anda tidak dapat mencabut role Master Admin sendiri.');
   }
 
   const cleanUsername = payload.username.trim().toLowerCase();
   if (!/^[a-z0-9._-]{3,32}$/.test(cleanUsername)) {
     throw new Error('Format username tidak valid.');
   }
-  if (!payload.isMasterAdmin && payload.memberships.length === 0) {
+
+  const admin = createAdminClient();
+
+  // Jika pemanggil adalah Direktur (bukan Master Admin), pastikan target bukan Master Admin & berasal dari tenant yang sama
+  if (!actor.isMasterAdmin) {
+    const [{ data: targetProfile }, { data: targetMem }] = await Promise.all([
+      admin.from('profiles').select('is_master_admin').eq('id', payload.userId).single(),
+      admin
+        .from('company_memberships')
+        .select('company_id')
+        .eq('user_id', payload.userId)
+        .eq('company_id', actor.activeCompanyId)
+        .maybeSingle(),
+    ]);
+    if (targetProfile?.is_master_admin || !targetMem) {
+      throw new Error('Anda hanya dapat mengelola user staf di perusahaan Anda sendiri.');
+    }
+  }
+
+  const targetIsMasterAdmin = actor.isMasterAdmin ? payload.isMasterAdmin : false;
+  const scopedMemberships = actor.isMasterAdmin
+    ? payload.memberships
+    : payload.memberships.filter((m) => m.company_id === actor.activeCompanyId);
+
+  if (!targetIsMasterAdmin && scopedMemberships.length === 0) {
     throw new Error('User non-Master Admin wajib memiliki minimal 1 tenant.');
   }
 
-  const admin = createAdminClient();
   const { error: updErr } = await admin
     .from('profiles')
     .update({
       username: cleanUsername,
       full_name: payload.fullName.trim() || cleanUsername,
-      is_master_admin: payload.isMasterAdmin,
+      is_master_admin: targetIsMasterAdmin,
       is_active: payload.isActive,
     })
     .eq('id', payload.userId);
@@ -185,10 +242,14 @@ export async function updateUserAccess(payload: {
     );
   }
 
-  const { error: delErr } = await admin
+  let delQuery = admin
     .from('company_memberships')
     .delete()
     .eq('user_id', payload.userId);
+  if (!actor.isMasterAdmin) {
+    delQuery = delQuery.eq('company_id', actor.activeCompanyId);
+  }
+  const { error: delErr } = await delQuery;
 
   if (delErr) {
     throw new Error(
@@ -200,8 +261,8 @@ export async function updateUserAccess(payload: {
     );
   }
 
-  if (!payload.isMasterAdmin && payload.memberships.length > 0) {
-    const rows = payload.memberships.map((m) => ({
+  if (!targetIsMasterAdmin && scopedMemberships.length > 0) {
+    const rows = scopedMemberships.map((m) => ({
       user_id: payload.userId,
       company_id: m.company_id,
       role: m.role,
@@ -225,12 +286,27 @@ export async function resetUserPassword(
   userId: string,
   newPassword: string
 ): Promise<void> {
-  await requireMasterAdmin();
+  const actor = await requireBrandManager();
   if (newPassword.length < 8) {
     throw new Error('Password baru minimal 8 karakter.');
   }
 
   const admin = createAdminClient();
+  if (!actor.isMasterAdmin) {
+    const [{ data: targetProfile }, { data: targetMem }] = await Promise.all([
+      admin.from('profiles').select('is_master_admin').eq('id', userId).single(),
+      admin
+        .from('company_memberships')
+        .select('company_id')
+        .eq('user_id', userId)
+        .eq('company_id', actor.activeCompanyId)
+        .maybeSingle(),
+    ]);
+    if (targetProfile?.is_master_admin || !targetMem) {
+      throw new Error('Anda hanya dapat mereset password staf di perusahaan Anda sendiri.');
+    }
+  }
+
   const { error } = await admin.auth.admin.updateUserById(userId, {
     password: newPassword,
   });

@@ -40,7 +40,7 @@ export default async function InvoiceDetailPage({
 
   const shipments = invoice.shipments || [];
   const remaining = Math.max(0, Number(invoice.total_amount) - Number(invoice.paid_amount));
-  const isMasterAdmin = Boolean(auth?.isMasterAdmin);
+  const isBrandAdmin = Boolean(auth?.canManageBrand);
   const isUnpaidZero =
     invoice.status === 'Unpaid' && Number(invoice.paid_amount || 0) === 0;
   const isManuallyLocked = Boolean(invoice.is_locked);
@@ -91,7 +91,7 @@ export default async function InvoiceDetailPage({
                 invoiceId={invoice.id}
                 invoiceNumber={invoice.invoice_number}
                 isLocked={isManuallyLocked}
-                canUnlock={isMasterAdmin}
+                canUnlock={isBrandAdmin}
               />
             )}
 

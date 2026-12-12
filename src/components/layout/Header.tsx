@@ -38,6 +38,7 @@ interface HeaderProps {
 
 function formatRoleLabel(role: UserRole | null) {
   if (role === 'master_admin') return 'Master Admin';
+  if (role === 'director') return 'Direktur';
   if (role === 'finance') return 'Finance';
   if (role === 'marketing') return 'Marketing';
   return 'Guest';

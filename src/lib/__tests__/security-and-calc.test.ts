@@ -9,6 +9,7 @@ import {
   terbilangRupiah,
 } from '../utils';
 import {
+  canRoleManageBrand,
   canRoleManageInvoices,
   canRoleManageSystem,
   computeValidatedInvoiceTotal,
@@ -170,11 +171,17 @@ describe('Server Financial Validation & RBAC Guards', () => {
     );
   });
 
-  it('enforces invoice & system permissions per role (marketing read-only on invoices)', () => {
+  it('enforces invoice, brand, & system permissions per role (director vs master_admin vs finance vs marketing)', () => {
     assert.equal(canRoleManageInvoices('master_admin'), true);
+    assert.equal(canRoleManageInvoices('director'), true);
     assert.equal(canRoleManageInvoices('finance'), true);
     assert.equal(canRoleManageInvoices('marketing'), false);
     assert.equal(canRoleManageInvoices(null), false);
+
+    assert.equal(canRoleManageBrand('master_admin'), true);
+    assert.equal(canRoleManageBrand('director'), true);
+    assert.equal(canRoleManageBrand('finance'), false);
+    assert.equal(canRoleManageBrand('marketing'), false);
 
     assert.equal(canRoleManageSystem(true), true);
     assert.equal(canRoleManageSystem(false), false);

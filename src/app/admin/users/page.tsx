@@ -9,15 +9,20 @@ export const revalidate = 0;
 export default async function AdminUsersPage() {
   const auth = await getAuthContext();
   if (!auth) redirect('/login');
-  if (!auth.isMasterAdmin) redirect('/');
+  if (!auth.canManageBrand) redirect('/');
 
-  const { users, companies, adminKeyConfigured } = await getUsersManagementData();
+  const { users, companies, adminKeyConfigured, isMasterAdmin } =
+    await getUsersManagementData();
 
   return (
     <div>
       <ControlPanel
-        title="Manajemen User & Hak Akses Tenant"
-        subtitle="Kelola Master Admin serta role staf Finance dan Marketing per ekspedisi."
+        title={isMasterAdmin ? 'Manajemen User & Hak Akses Tenant' : 'Manajemen Staf & Hak Akses'}
+        subtitle={
+          isMasterAdmin
+            ? 'Kelola Master Admin serta role Direktur, Finance, dan Marketing per ekspedisi.'
+            : 'Kelola akun staf Finance dan Marketing di perusahaan Anda.'
+        }
         badge={`${users.length} User`}
       />
 
@@ -26,6 +31,7 @@ export default async function AdminUsersPage() {
           users={users}
           companies={companies}
           adminKeyConfigured={adminKeyConfigured}
+          actorIsMasterAdmin={isMasterAdmin}
         />
       </div>
     </div>

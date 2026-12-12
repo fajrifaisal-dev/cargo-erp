@@ -126,6 +126,11 @@ const adminNav: NavItem[] = [
   { name: 'Pengaturan Aktif', href: '/settings', icon: Settings },
 ];
 
+const directorNav: NavItem[] = [
+  { name: 'User & Hak Akses', href: '/admin/users', icon: UserCog },
+  { name: 'Pengaturan Ekspedisi', href: '/settings', icon: Settings },
+];
+
 interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -452,12 +457,17 @@ export function Sidebar({
               </div>
             )}
 
-            {/* 4. Master Admin */}
-            {isMasterAdmin && (
+            {/* 4. Master Admin / Manajemen Brand (Direktur) */}
+            {(isMasterAdmin || userRole === 'director') && (
               <div className="pt-1 border-t border-slate-100 space-y-0.5">
-                {renderGroupHeader('admin', 'Master Admin')}
+                {renderGroupHeader(
+                  'admin',
+                  isMasterAdmin ? 'Master Admin' : 'Manajemen Brand'
+                )}
                 {(openGroups.admin || collapsed) && (
-                  <div className="space-y-0.5">{renderNavItems(adminNav)}</div>
+                  <div className="space-y-0.5">
+                    {renderNavItems(isMasterAdmin ? adminNav : directorNav)}
+                  </div>
                 )}
               </div>
             )}
