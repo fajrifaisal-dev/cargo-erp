@@ -9,6 +9,34 @@ interface CookieToSet {
 
 const PUBLIC_PATHS = ['/login', '/setup', '/track', '/resi'];
 
+/* Membangun URL redirect eksternal yang aman di balik reverse proxy (Nginx) agar tidak pernah redirect ke localhost:3000. */
+function buildRedirectUrl(
+  request: NextRequest,
+  pathname: string,
+  searchParams?: Record<string, string | null>
+): URL {
+  const forwardedHost =
+    request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const forwardedProto =
+    request.headers.get('x-forwarded-proto') ||
+    request.nextUrl.protocol.replace(':', '') ||
+    'https';
+
+  const url = forwardedHost
+    ? new URL(pathname, `${forwardedProto}://${forwardedHost}`)
+    : request.nextUrl.clone();
+  if (!forwardedHost) {
+    url.pathname = pathname;
+  }
+  if (searchParams) {
+    for (const [k, v] of Object.entries(searchParams)) {
+      if (v === null) url.searchParams.delete(k);
+      else url.searchParams.set(k, v);
+    }
+  }
+  return url;
+}
+
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
@@ -48,9 +76,7 @@ export async function middleware(request: NextRequest) {
 
   if (!user) {
     if (!isPublicPath) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = '/login';
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(buildRedirectUrl(request, '/login'));
     }
     return supabaseResponse;
   }
@@ -61,19 +87,17 @@ export async function middleware(request: NextRequest) {
 
   if (needsMfa) {
     if (pathname !== '/login') {
-      const mfaUrl = request.nextUrl.clone();
-      mfaUrl.pathname = '/login';
-      mfaUrl.searchParams.set('mfa', '1');
-      return NextResponse.redirect(mfaUrl);
+      return NextResponse.redirect(
+        buildRedirectUrl(request, '/login', { mfa: '1' })
+      );
     }
     return supabaseResponse;
   }
 
   if (pathname === '/login') {
-    const homeUrl = request.nextUrl.clone();
-    homeUrl.pathname = '/';
-    homeUrl.searchParams.delete('mfa');
-    return NextResponse.redirect(homeUrl);
+    return NextResponse.redirect(
+      buildRedirectUrl(request, '/', { mfa: null })
+    );
   }
 
   return supabaseResponse;
