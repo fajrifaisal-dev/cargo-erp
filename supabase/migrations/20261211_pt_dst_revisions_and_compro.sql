@@ -122,34 +122,8 @@ AS $$
   );
 $$;
 
+-- Pastikan tabel companies tetap 100% read-only dari browser untuk non-Master Admin (mencegah manipulasi plan_tier)
 DROP POLICY IF EXISTS "companies_director_update" ON public.companies;
-CREATE POLICY "companies_director_update"
-  ON public.companies FOR UPDATE
-  TO authenticated
-  USING (
-    public.is_master_admin()
-    OR EXISTS (
-      SELECT 1
-      FROM public.company_memberships cm
-      JOIN public.profiles p ON p.id = cm.user_id
-      WHERE cm.user_id = auth.uid()
-        AND cm.company_id = companies.id
-        AND cm.role = 'director'
-        AND p.is_active = true
-    )
-  )
-  WITH CHECK (
-    public.is_master_admin()
-    OR EXISTS (
-      SELECT 1
-      FROM public.company_memberships cm
-      JOIN public.profiles p ON p.id = cm.user_id
-      WHERE cm.user_id = auth.uid()
-        AND cm.company_id = companies.id
-        AND cm.role = 'director'
-        AND p.is_active = true
-    )
-  );
 
 -- 4. Tabel Blog / Artikel untuk Web Company Profile (Poin #7)
 CREATE TABLE IF NOT EXISTS public.blog_posts (

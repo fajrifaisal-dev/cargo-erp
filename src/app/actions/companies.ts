@@ -2,6 +2,7 @@
 
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient, hasAdminKey } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import {
   DEFAULT_COMPANY_ID,
@@ -189,11 +190,11 @@ export async function updateCompanyById(
   return data as Company;
 }
 
-/* Server Action [PUT]: Memperbarui pengaturan perusahaan ekspedisi yang sedang aktif melalui halaman /settings (Master Admin & Direktur ekspedisi terkait). */
+/* Server Action [PUT]: Memperbarui pengaturan perusahaan ekspedisi yang sedang aktif melalui halaman /settings (Master Admin & Direktur ekspedisi terkait; strict whitelist 7 kolom profil saja tanpa plan_tier). */
 export async function updateCompanySettings(payload: Partial<Company>) {
   const auth = await requireBrandManager();
   const targetId = auth.activeCompanyId || DEFAULT_COMPANY_ID;
-  const supabase = await createClient();
+  const db = hasAdminKey() ? createAdminClient() : await createClient();
 
   const updateFields: Record<string, unknown> = {
     name: payload.name,
@@ -213,7 +214,7 @@ export async function updateCompanySettings(payload: Partial<Company>) {
       .replace(/^-|-$/g, '');
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('companies')
     .update(updateFields)
     .eq('id', targetId)

@@ -197,26 +197,37 @@ export async function updateUserAccess(payload: {
 
   const admin = createAdminClient();
 
-  // Jika pemanggil adalah Direktur (bukan Master Admin), pastikan target bukan Master Admin & berasal dari tenant yang sama
+  // Jika pemanggil adalah Direktur (bukan Master Admin), pastikan target bukan Master Admin, bukan Direktur, & berasal dari tenant yang sama
   if (!actor.isMasterAdmin) {
     const [{ data: targetProfile }, { data: targetMem }] = await Promise.all([
       admin.from('profiles').select('is_master_admin').eq('id', payload.userId).single(),
       admin
         .from('company_memberships')
-        .select('company_id')
+        .select('company_id, role')
         .eq('user_id', payload.userId)
         .eq('company_id', actor.activeCompanyId)
         .maybeSingle(),
     ]);
-    if (targetProfile?.is_master_admin || !targetMem) {
-      throw new Error('Anda hanya dapat mengelola user staf di perusahaan Anda sendiri.');
+    if (
+      targetProfile?.is_master_admin ||
+      !targetMem ||
+      targetMem.role === 'director'
+    ) {
+      throw new Error(
+        'Direktur hanya dapat mengelola akun staf Finance dan Marketing di perusahaannya sendiri.'
+      );
     }
   }
 
   const targetIsMasterAdmin = actor.isMasterAdmin ? payload.isMasterAdmin : false;
   const scopedMemberships = actor.isMasterAdmin
     ? payload.memberships
-    : payload.memberships.filter((m) => m.company_id === actor.activeCompanyId);
+    : payload.memberships
+        .filter((m) => m.company_id === actor.activeCompanyId)
+        .map((m) => ({
+          company_id: actor.activeCompanyId,
+          role: m.role === 'director' ? ('finance' as TenantRole) : m.role,
+        }));
 
   if (!targetIsMasterAdmin && scopedMemberships.length === 0) {
     throw new Error('User non-Master Admin wajib memiliki minimal 1 tenant.');
@@ -297,13 +308,19 @@ export async function resetUserPassword(
       admin.from('profiles').select('is_master_admin').eq('id', userId).single(),
       admin
         .from('company_memberships')
-        .select('company_id')
+        .select('company_id, role')
         .eq('user_id', userId)
         .eq('company_id', actor.activeCompanyId)
         .maybeSingle(),
     ]);
-    if (targetProfile?.is_master_admin || !targetMem) {
-      throw new Error('Anda hanya dapat mereset password staf di perusahaan Anda sendiri.');
+    if (
+      targetProfile?.is_master_admin ||
+      !targetMem ||
+      targetMem.role === 'director'
+    ) {
+      throw new Error(
+        'Direktur hanya dapat mereset password staf Finance dan Marketing di perusahaannya sendiri.'
+      );
     }
   }
 

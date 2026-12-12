@@ -238,26 +238,33 @@ export function UserManagementClient({
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(u)}
-                        className="px-2.5 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-800 font-semibold inline-flex items-center gap-1"
-                      >
-                        <Pencil className="w-3 h-3" /> Edit Akses
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setErrorMsg(null);
-                          setResetPassValue('');
-                          setResetTarget(u);
-                        }}
-                        className="px-2.5 h-8 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold inline-flex items-center gap-1"
-                      >
-                        <KeyRound className="w-3 h-3" /> Reset Password
-                      </button>
-                    </div>
+                    {!actorIsMasterAdmin &&
+                    u.memberships.some((m) => m.role === 'director') ? (
+                      <span className="text-[11px] text-slate-400 italic">
+                        Dikelola Master Admin
+                      </span>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(u)}
+                          className="px-2.5 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-800 font-semibold inline-flex items-center gap-1"
+                        >
+                          <Pencil className="w-3 h-3" /> Edit Akses
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setErrorMsg(null);
+                            setResetPassValue('');
+                            setResetTarget(u);
+                          }}
+                          className="px-2.5 h-8 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold inline-flex items-center gap-1"
+                        >
+                          <KeyRound className="w-3 h-3" /> Reset Password
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
