@@ -216,7 +216,7 @@ export default async function ShipmentDetailPage({
               </div>
               {shipment.stt_return_photo_url && (
                 <a
-                  href={`/api/shipments/${shipment.id}/return-photo`}
+                  href={shipment.stt_return_photo_url}
                   target="_blank"
                   rel="noreferrer"
                   className="text-indigo-700 hover:underline flex items-center gap-1 font-bold text-[11px]"
@@ -317,7 +317,13 @@ export default async function ShipmentDetailPage({
               <span className="text-gray-900 font-bold">{totalCBM.toFixed(3)} CBM</span>
             </div>
             <div className="text-brand font-bold">
-              Chargeable: {Math.max(totalActualKg, totalVolumetricKg).toFixed(1)} Kg
+              {shipment.chargeable_type === 'Volume'
+                ? `Chargeable: ${totalCBM.toFixed(3)} CBM (Volume)`
+                : shipment.chargeable_type === 'Borongan'
+                ? `Mode Tagihan: Borongan (${totalKoliDisplay} Koli)`
+                : shipment.chargeable_type === 'Flat'
+                ? `Chargeable: ${totalKoliDisplay} Koli (Flat)`
+                : `Chargeable: ${Math.max(totalActualKg, totalVolumetricKg).toFixed(1)} Kg`}
             </div>
           </div>
         </div>
@@ -428,11 +434,11 @@ export default async function ShipmentDetailPage({
           </div>
         </div>
 
-        {/* Audit Log Perubahan Status STT (Poin #4) */}
+        {/* Audit Log Aktivitas & Perubahan Status STT */}
         <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3 shadow-sm">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="font-bold text-gray-900 uppercase tracking-wider text-xs">
-              Riwayat Update Status (Audit Log)
+              Riwayat Aktivitas & Status STT (Audit Log)
             </span>
             <span className="text-[11px] text-slate-500">
               {statusLogs.length} catatan aktivitas
@@ -440,47 +446,63 @@ export default async function ShipmentDetailPage({
           </div>
           {statusLogs.length === 0 ? (
             <div className="text-slate-400 italic text-xs">
-              Belum ada riwayat perubahan status tercatat untuk resi ini.
+              Belum ada riwayat aktivitas tercatat untuk resi ini.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {statusLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {log.previous_status && (
-                        <>
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                            {log.previous_status}
-                          </span>
-                          <span className="text-slate-400">→</span>
-                        </>
+              {statusLogs.map((log) => {
+                const badgeClass =
+                  log.new_status === 'Data STT Diedit'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                    : log.new_status.startsWith('Pembayaran:')
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : log.new_status.includes('Dihapus') ||
+                      log.new_status.includes('Dibatalkan')
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : log.new_status.includes('Dipulihkan')
+                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+
+                return (
+                  <div
+                    key={log.id}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {log.previous_status && (
+                          <>
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                              {log.previous_status}
+                            </span>
+                            <span className="text-slate-400">→</span>
+                          </>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}`}
+                        >
+                          {log.new_status}
+                        </span>
+                        <span className="text-slate-600">
+                          oleh <strong className="text-gray-900">{log.changed_by_name}</strong>
+                        </span>
+                      </div>
+                      {log.notes && (
+                        <div className="text-[11px] text-slate-500">{log.notes}</div>
                       )}
-                      <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
-                        {log.new_status}
-                      </span>
-                      <span className="text-slate-600">
-                        oleh <strong className="text-gray-900">{log.changed_by_name}</strong>
-                      </span>
                     </div>
-                    {log.notes && (
-                      <div className="text-[11px] text-slate-500">{log.notes}</div>
-                    )}
+                    <div className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {new Intl.DateTimeFormat('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }).format(new Date(log.created_at))}
+                    </div>
                   </div>
-                  <div className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                    {new Intl.DateTimeFormat('id-ID', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }).format(new Date(log.created_at))}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

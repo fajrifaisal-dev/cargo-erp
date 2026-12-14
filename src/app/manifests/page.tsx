@@ -158,10 +158,24 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
                 <tbody className="divide-y divide-slate-100">
                   {manifests.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 px-4 font-mono font-bold text-brand">
-                        <Link href={`/manifests/${m.id}`} className="hover:underline">
+                      <td className="py-2.5 px-4">
+                        <Link
+                          href={`/manifests/${m.id}`}
+                          className="font-mono font-bold text-brand hover:underline"
+                        >
                           {m.manifest_number}
                         </Link>
+                        {m.updated_by_name && m.updated_at && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Diubah: {m.updated_by_name} •{' '}
+                            {new Intl.DateTimeFormat('id-ID', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }).format(new Date(m.updated_at))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-gray-900">
                         {m.vendor_name}

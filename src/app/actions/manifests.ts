@@ -10,7 +10,11 @@ import {
 } from '@/lib/utils';
 import { requireTenantAccess } from '@/lib/auth';
 import { logShipmentStatusChange } from '@/lib/shipment-audit';
-import { ManifestShipment } from '@/types/database';
+import {
+  fetchEntityActivityLogs,
+  logEntityActivity,
+} from '@/lib/entity-audit';
+import { EntityActivityLog, ManifestShipment } from '@/types/database';
 
 interface RawManifestRow extends Omit<ManifestShipment, 'shipments'> {
   shipments?: Array<{
@@ -138,7 +142,17 @@ export async function getManifestById(id: string) {
     console.warn('Warning fetching manifest by id:', formatSupabaseError(error));
     return null;
   }
-  return data as ManifestShipment;
+
+  const activityLogs = await fetchEntityActivityLogs(
+    auth.activeCompanyId,
+    'manifest',
+    id
+  );
+
+  return {
+    ...(data as ManifestShipment),
+    activity_logs: activityLogs,
+  };
 }
 
 /* Server Action [POST]: Membuat dokumen Manifest (DM) baru ke tabel manifest_shipments dengan status awal 'Transit'; nomor DM otomatis digenerate (DM-PREFIX-0001-DD-MM-YYYY) jika kosong. */
@@ -206,6 +220,16 @@ export async function createManifest(payload: {
     );
   }
 
+  await logEntityActivity({
+    companyId,
+    entityType: 'manifest',
+    entityId: (data as ManifestShipment).id,
+    newStatus: 'Manifest Dibuat',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: `${payload.vendor_name}${payload.vessel_name ? ` (${payload.vessel_name})` : ''} • Tujuan ${payload.destination_city}`,
+  });
+
   revalidatePath('/manifests');
   return data as ManifestShipment;
 }
@@ -237,14 +261,37 @@ export async function assignShipmentsToManifest(
     );
   }
 
+  const { data: assignedRows } = await supabase
+    .from('shipments')
+    .select('receipt_number')
+    .in('id', shipmentIds)
+    .eq('company_id', auth.activeCompanyId);
+
+  const actorName = auth.profile?.full_name || auth.email || 'Admin';
   await logShipmentStatusChange({
     companyId: auth.activeCompanyId,
     shipmentIds,
     previousStatus: 'Pending',
     newStatus: 'Muat Kapal',
     userId: auth.userId,
-    userName: auth.profile?.full_name || auth.email || 'Admin',
+    userName: actorName,
     notes: 'Dimasukkan ke Daftar Muat (Manifest)',
+  });
+
+  const receiptList = (assignedRows || []).map((r) => r.receipt_number).filter(Boolean);
+  const previewReceipts =
+    receiptList.length > 5
+      ? `${receiptList.slice(0, 5).join(', ')} (+${receiptList.length - 5} lainnya)`
+      : receiptList.join(', ');
+
+  await logEntityActivity({
+    companyId: auth.activeCompanyId,
+    entityType: 'manifest',
+    entityId: manifestId,
+    newStatus: 'STT Dimuat',
+    userId: auth.userId,
+    userName: actorName,
+    notes: `+${shipmentIds.length} STT dimuat${previewReceipts ? `: ${previewReceipts}` : ''}`,
   });
 
   revalidatePath('/manifests');
@@ -259,6 +306,13 @@ export async function removeShipmentFromManifest(
 ) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
+
+  const { data: removedRow } = await supabase
+    .from('shipments')
+    .select('receipt_number')
+    .eq('id', shipmentId)
+    .eq('company_id', auth.activeCompanyId)
+    .maybeSingle();
 
   const { error } = await supabase
     .from('shipments')
@@ -279,14 +333,25 @@ export async function removeShipmentFromManifest(
     );
   }
 
+  const actorName = auth.profile?.full_name || auth.email || 'Admin';
   await logShipmentStatusChange({
     companyId: auth.activeCompanyId,
     shipmentIds: [shipmentId],
     previousStatus: 'Muat Kapal',
     newStatus: 'Pending',
     userId: auth.userId,
-    userName: auth.profile?.full_name || auth.email || 'Admin',
+    userName: actorName,
     notes: 'Dikeluarkan dari Manifest',
+  });
+
+  await logEntityActivity({
+    companyId: auth.activeCompanyId,
+    entityType: 'manifest',
+    entityId: manifestId,
+    newStatus: 'STT Dicabut',
+    userId: auth.userId,
+    userName: actorName,
+    notes: `STT ${removedRow?.receipt_number || shipmentId} dikeluarkan dari daftar muat`,
   });
 
   revalidatePath(`/manifests/${manifestId}`);
@@ -301,6 +366,13 @@ export async function updateManifestStatus(
 ) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
+
+  const { data: prevManifest } = await supabase
+    .from('manifest_shipments')
+    .select('status')
+    .eq('id', manifestId)
+    .eq('company_id', auth.activeCompanyId)
+    .maybeSingle();
 
   const { error } = await supabase
     .from('manifest_shipments')
@@ -318,6 +390,9 @@ export async function updateManifestStatus(
     );
   }
 
+  const actorName = auth.profile?.full_name || auth.email || 'Admin';
+  let affectedCount = 0;
+
   // If status is Arrived or Completed, optionally update assigned shipments status
   if (status === 'Arrived') {
     const { data: affected } = await supabase
@@ -333,6 +408,7 @@ export async function updateManifestStatus(
       .eq('company_id', auth.activeCompanyId);
 
     const affectedIds = (affected || []).map((s) => s.id);
+    affectedCount = affectedIds.length;
     if (affectedIds.length > 0) {
       await logShipmentStatusChange({
         companyId: auth.activeCompanyId,
@@ -340,13 +416,35 @@ export async function updateManifestStatus(
         previousStatus: 'Muat Kapal',
         newStatus: 'Tiba Pelabuhan',
         userId: auth.userId,
-        userName: auth.profile?.full_name || auth.email || 'Admin',
+        userName: actorName,
         notes: 'Manifest tiba di pelabuhan tujuan',
       });
     }
   }
 
+  await logEntityActivity({
+    companyId: auth.activeCompanyId,
+    entityType: 'manifest',
+    entityId: manifestId,
+    previousStatus: prevManifest?.status || null,
+    newStatus: status,
+    userId: auth.userId,
+    userName: actorName,
+    notes:
+      status === 'Arrived' && affectedCount > 0
+        ? `Status diubah ke Tiba • ${affectedCount} STT otomatis diupdate ke Tiba Pelabuhan`
+        : `Status manifest diubah menjadi ${status}`,
+  });
+
   revalidatePath('/manifests');
   revalidatePath(`/manifests/${manifestId}`);
   revalidatePath('/shipments');
+}
+
+/* Server Action [GET]: Mengambil riwayat aktivitas Manifest untuk modal Riwayat di tabel /manifests. */
+export async function getManifestActivityLogs(
+  manifestId: string
+): Promise<EntityActivityLog[]> {
+  const auth = await requireTenantAccess();
+  return fetchEntityActivityLogs(auth.activeCompanyId, 'manifest', manifestId);
 }

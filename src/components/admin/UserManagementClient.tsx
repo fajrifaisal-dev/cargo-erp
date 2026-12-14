@@ -95,12 +95,28 @@ export function UserManagementClient({
     e.preventDefault();
     setErrorMsg(null);
 
+    const cleanUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,32}$/.test(cleanUsername)) {
+      setErrorMsg(
+        'Username minimal 3 karakter, tanpa spasi (hanya huruf kecil, angka, titik, underscore, atau strip). Contoh: finance.dst'
+      );
+      return;
+    }
+    if (modalMode === 'create' && password.length < 8) {
+      setErrorMsg('Password awal minimal 8 karakter.');
+      return;
+    }
+
     startTransition(async () => {
       try {
         const memberships = buildMembershipsList();
+        if (!isMasterAdmin && memberships.length === 0) {
+          setErrorMsg('Pilih minimal 1 ekspedisi dan role untuk user ini.');
+          return;
+        }
         if (modalMode === 'create') {
           await createUserAccount({
-            username,
+            username: cleanUsername,
             email,
             fullName,
             password,
@@ -110,7 +126,7 @@ export function UserManagementClient({
         } else if (modalMode === 'edit' && editingUser) {
           await updateUserAccess({
             userId: editingUser.id,
-            username,
+            username: cleanUsername,
             fullName,
             isMasterAdmin,
             isActive,
@@ -308,9 +324,12 @@ export function UserManagementClient({
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="cth: finance.sby"
+                    placeholder="cth: finance.dst"
                     className="w-full h-9 px-3 rounded-xl border border-slate-300"
                   />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Tanpa spasi (huruf kecil, angka, titik, underscore, strip).
+                  </p>
                 </div>
                 <div>
                   <label className="block font-bold text-gray-800 mb-1">

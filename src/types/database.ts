@@ -44,12 +44,15 @@ export interface ManifestShipment {
   etd?: string | null;
   eta?: string | null;
   created_at: string;
+  updated_at?: string | null;
+  updated_by_name?: string | null;
   // Joins
   shipments_count?: number;
   total_packages?: number;
   total_weight?: number;
   total_cbm?: number;
   shipments?: Shipment[];
+  activity_logs?: EntityActivityLog[];
 }
 
 export interface Invoice {
@@ -74,10 +77,13 @@ export interface Invoice {
   payment_proof_url: string | null;
   notes: string | null;
   created_at: string;
+  updated_at?: string | null;
+  updated_by_name?: string | null;
   // Joins
   company?: Company;
   member?: Member;
   shipments?: Shipment[];
+  activity_logs?: EntityActivityLog[];
 }
 
 export interface ShipmentItem {
@@ -162,6 +168,19 @@ export interface ShipmentStatusLog {
   id: string;
   company_id: string;
   shipment_id: string;
+  previous_status: string | null;
+  new_status: string;
+  changed_by: string | null;
+  changed_by_name: string;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface EntityActivityLog {
+  id: string;
+  company_id: string;
+  entity_type: 'manifest' | 'invoice';
+  entity_id: string;
   previous_status: string | null;
   new_status: string;
   changed_by: string | null;

@@ -172,10 +172,24 @@ export default async function InvoicesPage({ searchParams }: InvoicesPageProps) 
                 <tbody className="divide-y divide-slate-100">
                   {invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 px-4 font-mono font-bold text-brand">
-                        <Link href={`/invoices/${inv.id}`} className="hover:underline">
+                      <td className="py-2.5 px-4">
+                        <Link
+                          href={`/invoices/${inv.id}`}
+                          className="font-mono font-bold text-brand hover:underline"
+                        >
                           {inv.invoice_number}
                         </Link>
+                        {inv.updated_by_name && inv.updated_at && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Diubah: {inv.updated_by_name} •{' '}
+                            {new Intl.DateTimeFormat('id-ID', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }).format(new Date(inv.updated_at))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="font-bold text-gray-900">

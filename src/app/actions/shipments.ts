@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
   formatDateDDMMYYYY,
+  formatRupiah,
   formatSupabaseError,
   getTenantPrefix,
   safeActionErrorMessage,
@@ -524,7 +525,9 @@ export async function updateShipment(
 
   const { data: existingShipment } = await supabase
     .from('shipments')
-    .select('id, payment_status')
+    .select(
+      'id, shipment_status, payment_status, payment_type, receiver_name, destination_city, chargeable_type, total_bill, goods_description, borongan_koli, items:shipment_items(id)'
+    )
     .eq('id', id)
     .eq('company_id', companyId)
     .single();
@@ -593,6 +596,52 @@ export async function updateShipment(
     safePayload.chargeable_type === 'Borongan' ? [] : safePayload.items,
     true
   );
+
+  // Bangun ringkasan diff perubahan untuk Audit Log
+  const changes: string[] = [];
+  if (existingShipment.chargeable_type !== shipment.chargeable_type) {
+    changes.push(`Mode: ${existingShipment.chargeable_type} → ${shipment.chargeable_type}`);
+  }
+  const prevTotal = Number(existingShipment.total_bill || 0);
+  const nextTotal = Number(shipment.total_bill || 0);
+  if (prevTotal !== nextTotal) {
+    changes.push(`Total: ${formatRupiah(prevTotal)} → ${formatRupiah(nextTotal)}`);
+  }
+  const prevKoli =
+    existingShipment.chargeable_type === 'Borongan'
+      ? Number(existingShipment.borongan_koli || 0)
+      : Array.isArray(existingShipment.items)
+      ? existingShipment.items.length
+      : 0;
+  const nextKoli =
+    safePayload.chargeable_type === 'Borongan'
+      ? Number(safePayload.borongan_koli || 0)
+      : (safePayload.items || []).length;
+  if (prevKoli !== nextKoli) {
+    changes.push(`Koli: ${prevKoli} → ${nextKoli}`);
+  }
+  if ((existingShipment.destination_city || '') !== (shipment.destination_city || '')) {
+    changes.push(`Tujuan: ${existingShipment.destination_city || '-'} → ${shipment.destination_city || '-'}`);
+  }
+  if ((existingShipment.receiver_name || '') !== (shipment.receiver_name || '')) {
+    changes.push(`Penerima: ${existingShipment.receiver_name || '-'} → ${shipment.receiver_name || '-'}`);
+  }
+  if ((existingShipment.goods_description || '') !== (shipment.goods_description || '')) {
+    changes.push(`Barang: ${existingShipment.goods_description || '-'} → ${shipment.goods_description || '-'}`);
+  }
+  if (existingShipment.payment_status !== shipment.payment_status) {
+    changes.push(`Bayar: ${existingShipment.payment_status} → ${shipment.payment_status}`);
+  }
+
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [id],
+    previousStatus: existingShipment.shipment_status || null,
+    newStatus: 'Data STT Diedit',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: changes.length > 0 ? changes.join(' • ') : 'Detail data STT diperbarui',
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -670,6 +719,13 @@ export async function updateShipmentPaymentStatus(
   const auth = await requireInvoiceManager();
   const supabase = await createClient();
 
+  const { data: prevPay } = await supabase
+    .from('shipments')
+    .select('payment_status')
+    .eq('id', id)
+    .eq('company_id', auth.activeCompanyId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from('shipments')
     .update({ payment_status: status })
@@ -686,6 +742,18 @@ export async function updateShipmentPaymentStatus(
     );
   }
 
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds: [id],
+    previousStatus: prevPay?.payment_status
+      ? `Pembayaran: ${prevPay.payment_status}`
+      : null,
+    newStatus: `Pembayaran: ${status}`,
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: `Status pembayaran diubah menjadi ${status}`,
+  });
+
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
 }
@@ -695,6 +763,13 @@ export async function softDeleteShipment(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
   const companyId = auth.activeCompanyId;
+
+  const { data: prevSoft } = await supabase
+    .from('shipments')
+    .select('shipment_status')
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .maybeSingle();
 
   const { error } = await supabase
     .from('shipments')
@@ -711,6 +786,16 @@ export async function softDeleteShipment(id: string) {
       )
     );
   }
+
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [id],
+    previousStatus: prevSoft?.shipment_status || null,
+    newStatus: 'Dihapus (Tong Sampah)',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Resi dipindahkan ke Tong Sampah',
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -738,6 +823,16 @@ export async function restoreShipment(id: string) {
       )
     );
   }
+
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [id],
+    previousStatus: 'Dihapus (Tong Sampah)',
+    newStatus: 'Dipulihkan dari Tong Sampah',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Resi diaktifkan kembali dari Tong Sampah',
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -840,6 +935,9 @@ export async function recordShipmentReturn(payload: {
 
   if (!payload.shipment_id || !payload.stt_return_date) {
     return { ok: false, error: 'Pilih STT dan isi Tanggal Kembali wajib diisi.' };
+  }
+  if (!payload.stt_return_photo_url || !payload.stt_return_photo_url.trim()) {
+    return { ok: false, error: 'Foto bukti STT Kembali wajib diunggah.' };
   }
 
   const { data: existing } = await supabase

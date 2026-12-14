@@ -39,6 +39,17 @@ export default async function InvoiceDetailPage({
   const canManageInvoices = Boolean(auth?.canManageInvoices);
 
   const shipments = invoice.shipments || [];
+  const activityLogs = invoice.activity_logs || [];
+  const lastUpdatedLabel =
+    invoice.updated_by_name && invoice.updated_at
+      ? ` • Diubah oleh ${invoice.updated_by_name} (${new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(invoice.updated_at))})`
+      : '';
   const remaining = Math.max(0, Number(invoice.total_amount) - Number(invoice.paid_amount));
   const isBrandAdmin = Boolean(auth?.canManageBrand);
   const isUnpaidZero =
@@ -58,7 +69,7 @@ export default async function InvoiceDetailPage({
           isManuallyLocked && invoice.locked_by_name
             ? ` • Dikunci oleh ${invoice.locked_by_name}`
             : ''
-        }`}
+        }${lastUpdatedLabel}`}
         badge={isManuallyLocked && isUnpaidZero ? `${invoice.status} • Terkunci` : invoice.status}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -290,6 +301,78 @@ export default async function InvoiceDetailPage({
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Audit Log Aktivitas Invoice */}
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <span className="font-bold text-gray-900 uppercase tracking-wider text-xs">
+              Riwayat Aktivitas Invoice (Audit Log)
+            </span>
+            <span className="text-[11px] text-slate-500">
+              {activityLogs.length} catatan aktivitas
+            </span>
+          </div>
+          {activityLogs.length === 0 ? (
+            <div className="text-slate-400 italic text-xs">
+              Belum ada riwayat aktivitas tercatat untuk invoice ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {activityLogs.map((log) => {
+                const badgeClass =
+                  log.new_status === 'Invoice Diedit' || log.new_status === 'Invoice Dikunci'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                    : log.new_status.startsWith('Pembayaran:')
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : log.new_status === 'Invoice Dibatalkan'
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : log.new_status === 'Kunci Invoice Dibuka'
+                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+
+                return (
+                  <div
+                    key={log.id}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {log.previous_status && (
+                          <>
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                              {log.previous_status}
+                            </span>
+                            <span className="text-slate-400">→</span>
+                          </>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}`}
+                        >
+                          {log.new_status}
+                        </span>
+                        <span className="text-slate-600">
+                          oleh <strong className="text-gray-900">{log.changed_by_name}</strong>
+                        </span>
+                      </div>
+                      {log.notes && (
+                        <div className="text-[11px] text-slate-500">{log.notes}</div>
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {new Intl.DateTimeFormat('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }).format(new Date(log.created_at))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

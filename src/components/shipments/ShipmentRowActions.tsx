@@ -453,7 +453,7 @@ export function ShipmentRowActions({
                 <div>
                   <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                     <History className="w-4 h-4 text-indigo-600" />
-                    Riwayat Update Status STT
+                    Riwayat Aktivitas & Status STT
                   </h3>
                   <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                     #{receiptNumber} • Status saat ini: <strong>{currentStatus}</strong>
@@ -480,49 +480,63 @@ export function ShipmentRowActions({
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {logs.map((log) => (
-                      <div
-                        key={log.id}
-                        className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 font-bold text-gray-900">
-                            {log.previous_status && (
-                              <>
-                                <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-700 text-[10px]">
-                                  {log.previous_status}
-                                </span>
-                                <span className="text-slate-400">→</span>
-                              </>
-                            )}
-                            <span className="px-2 py-0.5 rounded-lg bg-brand-soft text-brand text-[10px]">
-                              {log.new_status}
+                    {logs.map((log) => {
+                      const badgeClass =
+                        log.new_status === 'Data STT Diedit'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : log.new_status.startsWith('Pembayaran:')
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : log.new_status.includes('Dihapus') ||
+                            log.new_status.includes('Dibatalkan')
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : log.new_status.includes('Dipulihkan')
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                          : 'bg-brand-soft text-brand';
+
+                      return (
+                        <div
+                          key={log.id}
+                          className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 font-bold text-gray-900">
+                              {log.previous_status && (
+                                <>
+                                  <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-700 text-[10px]">
+                                    {log.previous_status}
+                                  </span>
+                                  <span className="text-slate-400">→</span>
+                                </>
+                              )}
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] ${badgeClass}`}>
+                                {log.new_status}
+                              </span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 tabular-nums">
+                              <Clock className="w-3 h-3" />
+                              {new Intl.DateTimeFormat('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              }).format(new Date(log.created_at))}
                             </span>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 tabular-nums">
-                            <Clock className="w-3 h-3" />
-                            {new Intl.DateTimeFormat('id-ID', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            }).format(new Date(log.created_at))}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-600">
-                          Oleh:{' '}
-                          <span className="font-bold text-gray-800">
-                            {log.changed_by_name}
-                          </span>
-                        </div>
-                        {log.notes && (
-                          <div className="text-[11px] text-slate-500 italic">
-                            &ldquo;{log.notes}&rdquo;
+                          <div className="text-[11px] text-slate-600">
+                            Oleh:{' '}
+                            <span className="font-bold text-gray-800">
+                              {log.changed_by_name}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          {log.notes && (
+                            <div className="text-[11px] text-slate-500 italic">
+                              &ldquo;{log.notes}&rdquo;
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

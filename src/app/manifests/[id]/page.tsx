@@ -41,6 +41,17 @@ export default async function ManifestDetailPage({
   );
 
   const assignedShipments = manifest.shipments || [];
+  const activityLogs = manifest.activity_logs || [];
+  const lastUpdatedLabel =
+    manifest.updated_by_name && manifest.updated_at
+      ? ` • Diubah oleh ${manifest.updated_by_name} (${new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(manifest.updated_at))})`
+      : '';
 
   let totalKoli = 0;
   let totalWeight = 0;
@@ -66,7 +77,7 @@ export default async function ManifestDetailPage({
     <div>
       <ControlPanel
         title={`Manifest ${manifest.manifest_number}`}
-        subtitle={`${manifest.vendor_name} (${manifest.vessel_name || 'Tanpa Kapal'}) • Tujuan ${manifest.destination_city}`}
+        subtitle={`${manifest.vendor_name} (${manifest.vessel_name || 'Tanpa Kapal'}) • Tujuan ${manifest.destination_city}${lastUpdatedLabel}`}
         badge={manifest.status}
         actions={
           <>
@@ -270,6 +281,76 @@ export default async function ManifestDetailPage({
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+        </div>
+
+        {/* Audit Log Aktivitas Manifest */}
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <span className="font-bold text-gray-900 uppercase tracking-wider text-xs">
+              Riwayat Aktivitas Manifest (Audit Log)
+            </span>
+            <span className="text-[11px] text-slate-500">
+              {activityLogs.length} catatan aktivitas
+            </span>
+          </div>
+          {activityLogs.length === 0 ? (
+            <div className="text-slate-400 italic text-xs">
+              Belum ada riwayat aktivitas tercatat untuk manifest ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {activityLogs.map((log) => {
+                const badgeClass =
+                  log.new_status === 'STT Dicabut'
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : log.new_status === 'STT Dimuat'
+                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                    : log.new_status === 'Completed' || log.new_status === 'Arrived'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+
+                return (
+                  <div
+                    key={log.id}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {log.previous_status && (
+                          <>
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                              {log.previous_status}
+                            </span>
+                            <span className="text-slate-400">→</span>
+                          </>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}`}
+                        >
+                          {log.new_status}
+                        </span>
+                        <span className="text-slate-600">
+                          oleh <strong className="text-gray-900">{log.changed_by_name}</strong>
+                        </span>
+                      </div>
+                      {log.notes && (
+                        <div className="text-[11px] text-slate-500">{log.notes}</div>
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {new Intl.DateTimeFormat('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }).format(new Date(log.created_at))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
