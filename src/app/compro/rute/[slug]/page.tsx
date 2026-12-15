@@ -50,11 +50,14 @@ export async function generateMetadata({
   if (!route) {
     return { title: `Rute Tidak Ditemukan — ${DST_SITE.brandName}` };
   }
-  const title = `Ekspedisi ${route.origin} ke ${route.destination} via ${route.vesselType} — ${DST_SITE.brandName}`;
-  const description = `${route.summary} Estimasi ${route.estimatedDays}. ${route.minWeight}. Hubungi marketing PT. DST via WhatsApp untuk penawaran terbaik.`;
+  const title = `Ekspedisi ${route.origin} ke ${route.destination} | PT. DST`;
+  const description = `Kirim cargo ${route.origin} ke ${route.destination} via ${route.vesselType}, estimasi ${route.estimatedDays}. ${route.minWeight}. Cek tarif via WA PT. DST.`;
   return {
     title,
     description,
+    alternates: {
+      canonical: `/rute/${route.slug}`,
+    },
     openGraph: {
       title,
       description,

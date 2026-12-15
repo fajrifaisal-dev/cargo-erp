@@ -25,9 +25,12 @@ import { getPublicCompanyBrand } from '@/app/actions/blog';
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: `Tentang Kami — ${DST_SITE.brandName}`,
+  title: 'Tentang Kami | PT. Duta Sarana Transportasi',
   description:
-    'Profil PT. Duta Sarana Transportasi (PT. DST), perusahaan ekspedisi kapal cepat Ro-Ro dan kontainer dari Surabaya menuju Kalimantan & Sulawesi dengan 3 kantor cabang resmi.',
+    'Profil PT. Duta Sarana Transportasi, ekspedisi kapal cepat Ro-Ro & kontainer Surabaya ke Kalimantan dan Sulawesi dengan 3 kantor cabang resmi.',
+  alternates: {
+    canonical: '/tentang-kami',
+  },
 };
 
 const CORE_VALUES = [
@@ -131,6 +134,8 @@ export default async function ComproAboutPage() {
               <img
                 src="/images/compro/about-ops.jpg"
                 alt="Tim Operasional Gudang PT. Duta Sarana Transportasi"
+                loading="lazy"
+                decoding="async"
                 className="w-full aspect-[4/3] object-cover"
               />
             </div>

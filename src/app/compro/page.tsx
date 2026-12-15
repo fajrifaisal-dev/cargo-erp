@@ -24,11 +24,16 @@ import {
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: `${DST_SITE.brandName} — ${DST_SITE.tagline}`,
-  description: DST_SITE.description,
+  title: 'PT. Duta Sarana Transportasi | Ekspedisi Kalimantan Sulawesi',
+  description:
+    'Ekspedisi cargo laut Surabaya ke Kalimantan & Sulawesi via Kapal Cepat Ro-Ro & Kontainer. Min. 50 Kg, kubikasi & borongan. Lacak resi online di PT. DST.',
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
-    title: `${DST_SITE.brandName} — Ekspedisi Surabaya Kalimantan & Sulawesi`,
-    description: DST_SITE.description,
+    title: 'PT. Duta Sarana Transportasi | Ekspedisi Kalimantan Sulawesi',
+    description:
+      'Ekspedisi cargo laut Surabaya ke Kalimantan & Sulawesi via Kapal Cepat Ro-Ro & Kontainer. Min. 50 Kg, kubikasi & borongan. Lacak resi online di PT. DST.',
     url: DST_SITE.domain,
     siteName: DST_SITE.brandName,
     images: [{ url: `${DST_SITE.domain}/images/compro/hero-cargo.jpg` }],
@@ -126,6 +131,8 @@ export default async function ComproHomePage() {
               <img
                 src="/images/compro/about-ops.jpg"
                 alt="Tim Operasional Gudang PT. Duta Sarana Transportasi"
+                loading="lazy"
+                decoding="async"
                 className="w-full aspect-[4/3] object-cover group-hover:scale-[1.02] transition-transform duration-500"
               />
             </div>
@@ -159,6 +166,8 @@ export default async function ComproHomePage() {
                   <img
                     src={srv.image}
                     alt={srv.title}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                 </div>
@@ -272,49 +281,54 @@ export default async function ComproHomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {DST_BRANCHES.map((branch) => (
-              <div
-                key={branch.city}
-                className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-5"
-              >
-                <div className="flex items-center gap-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/compro/about-ops.jpg"
-                    alt={`Tim Marketing ${branch.city} PT. DST`}
-                    className="w-16 h-16 rounded-full object-cover object-top border-2 border-[#0B2C6F]/15 flex-shrink-0"
-                  />
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#DC2626]">
-                      {branch.label}
+            {DST_BRANCHES.map((branch) => {
+              const code =
+                branch.city === 'Surabaya'
+                  ? 'SBY'
+                  : branch.city === 'Makassar'
+                  ? 'MKS'
+                  : 'BJM';
+              return (
+                <div
+                  key={branch.city}
+                  className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-5"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-[#0B2C6F] text-[#FBBF24] font-extrabold text-sm tracking-wider flex flex-col items-center justify-center flex-shrink-0 shadow-xs border-b-2 border-[#DC2626]">
+                      <span>{code}</span>
                     </div>
-                    <div className="text-lg font-extrabold text-[#0B2C6F]">
-                      Tim {branch.city}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 mt-0.5">
-                      <Phone className="w-3 h-3 text-slate-400" />
-                      <span>{branch.whatsapp}</span>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#DC2626]">
+                        {branch.label}
+                      </div>
+                      <div className="text-lg font-extrabold text-[#0B2C6F]">
+                        Kantor {branch.city}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 mt-0.5">
+                        <Phone className="w-3 h-3 text-slate-400" />
+                        <span>{branch.whatsapp}</span>
+                      </div>
                     </div>
                   </div>
+
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    {branch.address}
+                  </p>
+
+                  <a
+                    href={`${branch.whatsappHref}?text=${encodeURIComponent(
+                      `Halo PT. DST ${branch.city}, saya dapat info dari website dutasaranatransportasi.com, mau konsultasi tarif pengiriman.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>WhatsApp {branch.city}</span>
+                  </a>
                 </div>
-
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  {branch.address}
-                </p>
-
-                <a
-                  href={`${branch.whatsappHref}?text=${encodeURIComponent(
-                    `Halo PT. DST ${branch.city}, saya dapat info dari website dutasaranatransportasi.com, mau konsultasi tarif pengiriman.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>WhatsApp {branch.city}</span>
-                </a>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </ScrollReveal>
       </section>
@@ -360,6 +374,8 @@ export default async function ComproHomePage() {
                     <img
                       src={post.cover_image_url || '/images/compro/hero-cargo.jpg'}
                       alt={post.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </div>

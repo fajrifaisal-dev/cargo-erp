@@ -24,9 +24,12 @@ import { getPublicCompanyBrand } from '@/app/actions/blog';
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: `Layanan Pengiriman Cargo — ${DST_SITE.brandName}`,
+  title: 'Layanan Ekspedisi Cargo | PT. Duta Sarana Transportasi',
   description:
-    'Daftar lengkap layanan ekspedisi PT. Duta Sarana Transportasi: Kapal Cepat Ro-Ro, Kontainer FCL/LCL, Kirim Mobil & Motor, serta Layanan Gudang & Packing.',
+    'Layanan ekspedisi PT. DST: Kapal Cepat Ro-Ro, Kontainer FCL/LCL, kirim mobil & motor, serta kargo retail, kubikasi, dan proyek antar pulau.',
+  alternates: {
+    canonical: '/layanan',
+  },
 };
 
 const TARIFF_SCHEMES = [
@@ -103,6 +106,8 @@ export default async function ComproServicesPage() {
                   <img
                     src={srv.image}
                     alt={srv.title}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                 </div>

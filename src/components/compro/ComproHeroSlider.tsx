@@ -107,6 +107,9 @@ export function ComproHeroSlider() {
               <img
                 src={s.image}
                 alt={s.imageAlt}
+                fetchPriority={idx === 0 ? 'high' : 'low'}
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                decoding="async"
                 className={`w-full h-full object-cover ${s.imagePos} transition-transform duration-[6500ms] ease-out ${
                   isActive ? 'scale-[1.04]' : 'scale-100'
                 }`}
@@ -206,6 +209,9 @@ export function ComproHeroSlider() {
                   key={`${s.id}-mobile`}
                   src={s.image}
                   alt={s.imageAlt}
+                  fetchPriority={idx === 0 ? 'high' : 'low'}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
                   className={`absolute inset-0 w-full h-full object-cover ${s.imagePos} transition-opacity duration-700 ${
                     isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
                   }`}

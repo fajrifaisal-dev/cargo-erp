@@ -12,9 +12,12 @@ import {
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: `Blog & Berita Logistik — ${DST_SITE.brandName}`,
+  title: 'Artikel & Berita Logistik | PT. Duta Sarana Transportasi',
   description:
-    'Kumpulan artikel berita logistik, info rute pengiriman Surabaya Kalimantan & Sulawesi, serta tips ekspedisi cargo laut dari PT. Duta Sarana Transportasi.',
+    'Artikel berita logistik, panduan pengiriman cargo Surabaya ke Kalimantan & Sulawesi, serta tips ekspedisi kapal cepat Ro-Ro dari PT. DST.',
+  alternates: {
+    canonical: '/blog',
+  },
 };
 
 export default async function ComproBlogListPage() {
@@ -80,6 +83,8 @@ export default async function ComproBlogListPage() {
                     <img
                       src={post.cover_image_url || '/images/compro/hero-cargo.jpg'}
                       alt={post.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     />
                   </div>
