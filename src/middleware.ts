@@ -56,6 +56,16 @@ function buildRedirectUrl(
   return url;
 }
 
+/* Membangun URL rewrite internal yang aman di balik Nginx TLS termination agar tidak mem-proxy ke https://localhost:3000 (EPROTO). */
+function buildInternalRewriteUrl(request: NextRequest, pathname: string): URL {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    url.protocol = 'http:';
+  }
+  return url;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const rawHost = (
@@ -69,24 +79,22 @@ export async function middleware(request: NextRequest) {
   // Hostname routing untuk domain publik Company Profile (dutasaranatransportasi.com & www)
   if (PUBLIC_COMPRO_HOSTS.has(rawHost)) {
     if (pathname === '/') {
-      const rewriteUrl = request.nextUrl.clone();
-      rewriteUrl.pathname = '/compro';
-      return NextResponse.rewrite(rewriteUrl);
+      return NextResponse.rewrite(buildInternalRewriteUrl(request, '/compro'));
     }
     if (pathname === '/blog' || pathname.startsWith('/blog/')) {
-      const rewriteUrl = request.nextUrl.clone();
-      rewriteUrl.pathname = `/compro${pathname}`;
-      return NextResponse.rewrite(rewriteUrl);
+      return NextResponse.rewrite(
+        buildInternalRewriteUrl(request, `/compro${pathname}`)
+      );
     }
     if (pathname === '/rute' || pathname.startsWith('/rute/')) {
-      const rewriteUrl = request.nextUrl.clone();
-      rewriteUrl.pathname = `/compro${pathname}`;
-      return NextResponse.rewrite(rewriteUrl);
+      return NextResponse.rewrite(
+        buildInternalRewriteUrl(request, `/compro${pathname}`)
+      );
     }
     if (pathname === '/tentang-kami' || pathname === '/layanan') {
-      const rewriteUrl = request.nextUrl.clone();
-      rewriteUrl.pathname = `/compro${pathname}`;
-      return NextResponse.rewrite(rewriteUrl);
+      return NextResponse.rewrite(
+        buildInternalRewriteUrl(request, `/compro${pathname}`)
+      );
     }
     if (
       pathname.startsWith('/compro') ||
