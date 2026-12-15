@@ -6,11 +6,11 @@ import { ComproShell } from '@/components/compro/ComproShell';
 import { ComproHeroSlider } from '@/components/compro/ComproHeroSlider';
 import { ComproTrackingBox } from '@/components/compro/ComproTrackingBox';
 import { ComproFaqAccordion } from '@/components/compro/ComproFaqAccordion';
+import { ComproProcessMap } from '@/components/compro/ComproProcessMap';
 import { ScrollReveal } from '@/components/compro/ScrollReveal';
 import {
   DST_BRANCHES,
   DST_FAQS,
-  DST_PROCESS_STEPS,
   DST_ROUTES,
   DST_SERVICES,
   DST_SITE,
@@ -176,7 +176,7 @@ export default async function ComproHomePage() {
         </ScrollReveal>
       </section>
 
-      {/* 5. PROSES PENGIRIMAN — ZIG-ZAG VERTICAL TIMELINE (JLogistik #4 Style) */}
+      {/* 5. PROSES PENGIRIMAN — DYNAMIC ZIG-ZAG CURVE + NUSANTARA SHIPPING MAP */}
       <section className="py-20 bg-white">
         <ScrollReveal className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -191,56 +191,7 @@ export default async function ComproHomePage() {
             </p>
           </div>
 
-          <div className="relative">
-            {/* Vertical Center Line (Desktop) */}
-            <div
-              aria-hidden="true"
-              className="hidden md:block absolute left-1/2 top-2 bottom-2 w-0.5 -translate-x-1/2 bg-[#0B2C6F]/25"
-            />
-            {/* Vertical Left Line (Mobile) */}
-            <div
-              aria-hidden="true"
-              className="md:hidden absolute left-4 top-2 bottom-2 w-0.5 bg-[#0B2C6F]/25"
-            />
-
-            <div className="space-y-6 md:space-y-4">
-              {DST_PROCESS_STEPS.map((st, idx) => {
-                const isLeft = idx % 2 === 0;
-                return (
-                  <div
-                    key={st.step}
-                    className="relative grid grid-cols-1 md:grid-cols-2 items-center"
-                  >
-                    {/* Dot Indicator */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-4 md:left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#0B2C6F] ring-4 ring-white border-2 border-[#DC2626]"
-                    />
-
-                    <div
-                      className={`pl-10 md:pl-0 ${
-                        isLeft
-                          ? 'md:pr-10 md:text-right'
-                          : 'md:col-start-2 md:pl-10 md:text-left'
-                      }`}
-                    >
-                      <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
-                        <div className="text-xs font-black font-mono text-[#DC2626]">
-                          TAHAP {st.step}
-                        </div>
-                        <h3 className="text-lg font-extrabold text-[#0B2C6F]">
-                          {st.title}
-                        </h3>
-                        <p className="text-sm text-slate-600 leading-relaxed">
-                          {st.desc}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <ComproProcessMap basePath={basePath} />
         </ScrollReveal>
       </section>
 
