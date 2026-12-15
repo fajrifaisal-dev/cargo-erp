@@ -34,6 +34,7 @@ import {
   BarChart3,
   ArrowLeftRight,
   ClipboardCheck,
+  Newspaper,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PlanTier, UserRole } from '@/types/database';
@@ -123,11 +124,13 @@ const adminNav: NavItem[] = [
   { name: 'Daftar Ekspedisi', href: '/admin/expeditions', icon: Building2 },
   { name: 'User & Hak Akses', href: '/admin/users', icon: UserCog },
   { name: 'Master Wilayah', href: '/admin/regions', icon: MapPin },
+  { name: 'Blog & Artikel (CMS)', href: '/cms/blog', icon: Newspaper },
   { name: 'Pengaturan Aktif', href: '/settings', icon: Settings },
 ];
 
 const directorNav: NavItem[] = [
   { name: 'User & Hak Akses', href: '/admin/users', icon: UserCog },
+  { name: 'Blog & Artikel (CMS)', href: '/cms/blog', icon: Newspaper },
   { name: 'Pengaturan Ekspedisi', href: '/settings', icon: Settings },
 ];
 

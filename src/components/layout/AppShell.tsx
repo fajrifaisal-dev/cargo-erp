@@ -46,7 +46,12 @@ export function AppShell({
     pathname.startsWith('/login') ||
     pathname.startsWith('/setup') ||
     pathname.startsWith('/track') ||
-    pathname.startsWith('/resi');
+    pathname.startsWith('/resi') ||
+    pathname.startsWith('/compro') ||
+    pathname.startsWith('/blog') ||
+    pathname.startsWith('/rute') ||
+    pathname.startsWith('/tentang-kami') ||
+    pathname.startsWith('/layanan');
 
   if (isPrintRoute || isAuthRoute || !isAuthenticated) {
     return <div className="min-h-screen bg-white text-black">{children}</div>;

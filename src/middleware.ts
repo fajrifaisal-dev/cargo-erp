@@ -7,7 +7,26 @@ interface CookieToSet {
   options: CookieOptions;
 }
 
-const PUBLIC_PATHS = ['/login', '/setup', '/track', '/resi'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/setup',
+  '/track',
+  '/resi',
+  '/compro',
+  '/blog',
+  '/rute',
+  '/tentang-kami',
+  '/layanan',
+  '/robots.txt',
+  '/sitemap.xml',
+];
+
+const PUBLIC_COMPRO_HOSTS = new Set([
+  'dutasaranatransportasi.com',
+  'www.dutasaranatransportasi.com',
+]);
+
+const ERP_PRODUCTION_ORIGIN = 'https://app.dutasaranatransportasi.com';
 
 /* Membangun URL redirect eksternal yang aman di balik reverse proxy (Nginx) agar tidak pernah redirect ke localhost:3000. */
 function buildRedirectUrl(
@@ -38,6 +57,52 @@ function buildRedirectUrl(
 }
 
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const rawHost = (
+    request.headers.get('x-forwarded-host') ||
+    request.headers.get('host') ||
+    ''
+  )
+    .toLowerCase()
+    .split(':')[0];
+
+  // Hostname routing untuk domain publik Company Profile (dutasaranatransportasi.com & www)
+  if (PUBLIC_COMPRO_HOSTS.has(rawHost)) {
+    if (pathname === '/') {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = '/compro';
+      return NextResponse.rewrite(rewriteUrl);
+    }
+    if (pathname === '/blog' || pathname.startsWith('/blog/')) {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = `/compro${pathname}`;
+      return NextResponse.rewrite(rewriteUrl);
+    }
+    if (pathname === '/rute' || pathname.startsWith('/rute/')) {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = `/compro${pathname}`;
+      return NextResponse.rewrite(rewriteUrl);
+    }
+    if (pathname === '/tentang-kami' || pathname === '/layanan') {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = `/compro${pathname}`;
+      return NextResponse.rewrite(rewriteUrl);
+    }
+    if (
+      pathname.startsWith('/compro') ||
+      pathname === '/track' ||
+      pathname.startsWith('/track/') ||
+      pathname === '/resi' ||
+      pathname.startsWith('/resi/') ||
+      pathname === '/robots.txt' ||
+      pathname === '/sitemap.xml'
+    ) {
+      return NextResponse.next({ request });
+    }
+    // Semua rute ERP internal pada domain publik diarahkan bersih ke subdomain app.
+    return NextResponse.redirect(new URL(pathname, ERP_PRODUCTION_ORIGIN));
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -69,7 +134,6 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
   const isPublicPath = PUBLIC_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
   );

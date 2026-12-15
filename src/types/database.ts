@@ -197,6 +197,10 @@ export interface BlogPost {
   excerpt: string | null;
   content: string;
   cover_image_url: string | null;
+  category?: string | null;
+  focus_keyword?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
   is_published: boolean;
   published_at: string | null;
   author_name: string;

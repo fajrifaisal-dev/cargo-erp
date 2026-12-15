@@ -146,6 +146,7 @@ export function Header({
       return 'Admin — Daftar Ekspedisi';
     if (pathname.startsWith('/admin/users')) return 'Admin — User & Hak Akses';
     if (pathname.startsWith('/admin/regions')) return 'Admin — Master Wilayah';
+    if (pathname.startsWith('/cms/blog')) return 'CMS — Blog & Artikel Website';
     if (pathname.startsWith('/settings')) return 'Pengaturan Ekspedisi Aktif';
     if (pathname.startsWith('/account')) return 'Profil & Keamanan (2FA)';
     return companyName || 'Cargo ERP';

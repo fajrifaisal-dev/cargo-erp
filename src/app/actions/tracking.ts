@@ -67,6 +67,15 @@ function escapeIlikeExact(input: string): string {
   return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+function maskPersonName(raw: string | null | undefined): string | null {
+  if (!raw || !raw.trim()) return null;
+  return raw
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w.length <= 1 ? '*' : `${w[0]}${'*'.repeat(Math.min(3, w.length - 1))}`))
+    .join(' ');
+}
+
 export async function getPublicShipmentTracking(
   rawReceipt: string
 ): Promise<PublicTrackingData | null> {
@@ -151,7 +160,7 @@ export async function getPublicShipmentTracking(
     goods_description: row.goods_description,
     shipment_status: row.shipment_status,
     received_date: row.received_date,
-    receiver_person: row.receiver_person,
+    receiver_person: maskPersonName(row.receiver_person),
     total_koli: isBorongan ? Number(row.borongan_koli || 0) : items.length,
     total_weight_kg: Math.round(totalWeight * 100) / 100,
     total_cbm: Math.round(totalCbm * 1000) / 1000,

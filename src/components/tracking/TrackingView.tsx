@@ -6,7 +6,6 @@ import {
   Search,
   Package,
   MapPin,
-  Anchor,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
@@ -120,26 +119,24 @@ export function TrackingView({
       <div className="max-w-2xl mx-auto space-y-6">
         {/* Top Company Header */}
         <div className="flex flex-col items-center text-center space-y-3">
-          {trackingData?.company_logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={trackingData.company_logo_url}
-              alt={trackingData.company_name}
-              className="h-12 object-contain"
-            />
-          ) : (
-            <div className="w-11 h-11 rounded-2xl bg-[#FACC15] flex items-center justify-center shadow-sm">
-              <Anchor className="w-5 h-5 text-gray-900" />
-            </div>
-          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={trackingData?.company_logo_url || '/images/compro/logo-dst.jpg'}
+            alt={trackingData?.company_name || 'PT. Duta Sarana Transportasi'}
+            className="w-16 h-16 rounded-full object-contain bg-white border border-slate-200 p-1 shadow-sm"
+          />
 
           <div>
-            <h1 className="text-3xl font-extrabold text-[#0F172A] tracking-tight">
-              Tracking Resi
+            <div className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#C59638]">
+              {trackingData?.company_name || 'PT. Duta Sarana Transportasi'}
+            </div>
+            <h1 className="text-3xl font-extrabold text-[#0B2C6F] tracking-tight mt-0.5">
+              Tracking Resi Pengiriman
             </h1>
             <div className="flex items-center justify-center gap-1.5 mt-2">
-              <span className="h-1 w-10 rounded-full bg-[#0284C7]" />
-              <span className="h-1 w-14 rounded-full bg-[#38BDF8]" />
+              <span className="h-1 w-10 rounded-full bg-[#0B2C6F]" />
+              <span className="h-1 w-8 rounded-full bg-[#DC2626]" />
+              <span className="h-1 w-6 rounded-full bg-[#EAB308]" />
             </div>
           </div>
         </div>
@@ -147,7 +144,7 @@ export function TrackingView({
         {/* Search Input Box */}
         <form
           onSubmit={handleSubmit}
-          className="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm flex flex-col sm:flex-row gap-2.5"
+          className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-2.5"
         >
           <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -156,13 +153,13 @@ export function TrackingView({
               required
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Masukkan No. Resi / STT (cth: GT-0001-11-11-2026)"
-              className="w-full h-11 pl-10 pr-4 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-mono font-semibold text-gray-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#0284C7]"
+              placeholder="Masukkan No. Resi Pengiriman (cth: DST-00001-14-12-2026)"
+              className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono font-semibold text-gray-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#0B2C6F]"
             />
           </div>
           <button
             type="submit"
-            className="h-11 px-6 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-sm transition-colors flex-shrink-0"
+            className="h-11 px-6 rounded-xl bg-[#0B2C6F] hover:bg-[#082052] text-white font-bold text-sm transition-colors flex-shrink-0"
           >
             Lacak Resi
           </button>
@@ -176,8 +173,8 @@ export function TrackingView({
               Resi &ldquo;{initialQuery}&rdquo; Tidak Ditemukan
             </div>
             <p className="text-xs text-slate-500">
-              Pastikan nomor STT yang Anda masukkan sudah benar dan lengkap sesuai
-              pada surat tanda terima.
+              Pastikan nomor resi yang Anda masukkan sudah benar dan lengkap sesuai
+              pada bukti pengiriman.
             </p>
           </div>
         )}
