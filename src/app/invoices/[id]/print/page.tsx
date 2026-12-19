@@ -49,7 +49,7 @@ export default async function PrintInvoicePage({
               <img
                 src={company.logo_url}
                 alt={company.name}
-                className="w-12 h-12 object-contain border border-black/20 p-0.5 flex-shrink-0"
+                className="w-16 h-16 object-contain border border-black/20 p-0.5 flex-shrink-0"
               />
             )}
             <div className="space-y-0.5">

@@ -126,17 +126,17 @@ export default async function PrintShipmentPage({
 
       <div className="dot-matrix-sheet max-w-4xl mx-auto space-y-2">
         {/* Kop Surat Ringkas */}
-        <div className="flex items-center justify-between gap-3 pb-1 border-b border-black">
-          <div className="w-16 flex-shrink-0 flex items-center justify-start">
+        <div className="flex items-center justify-between gap-3 pb-1.5 border-b border-black">
+          <div className="w-20 flex-shrink-0 flex items-center justify-start">
             {company?.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={company.logo_url}
                 alt={companyName}
-                className="w-12 h-12 object-contain"
+                className="w-16 h-16 object-contain"
               />
             ) : (
-              <div className="w-11 h-11 border border-black flex items-center justify-center font-black text-sm">
+              <div className="w-14 h-14 border border-black flex items-center justify-center font-black text-base">
                 {companyName.slice(0, 3).toUpperCase()}
               </div>
             )}
