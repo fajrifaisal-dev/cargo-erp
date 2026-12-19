@@ -134,6 +134,8 @@ export interface Shipment {
   packing_cost: number;
   insurance_cost: number;
   other_cost: number;
+  tax_rate?: number | null;
+  tax_amount?: number | null;
   handling_notes?: string | null;
   stt_notes?: string | null;
   total_bill: number; // Generated

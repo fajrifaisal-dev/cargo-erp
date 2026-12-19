@@ -52,15 +52,21 @@ export default async function PrintInvoicePage({
                 className="w-12 h-12 object-contain border border-black/20 p-0.5 flex-shrink-0"
               />
             )}
-            <div>
-              <div className="text-base font-black uppercase">
-                {company?.name || 'EKSPEDISI CARGO'}
+            <div className="space-y-0.5">
+              <div className="text-base font-black uppercase leading-tight">
+                {company?.name || 'PT. DUTA SARANA TRANSPORTASI'}
               </div>
-              <div className="text-[10px]">
-                {company?.address || '-'}
+              <div className="text-[9.5px] font-bold">
+                Ekspedisi Lintasan Kalimantan &amp; Sulawesi Via Kapal Ferry dan Kontainer
               </div>
-              <div className="text-[10px]">
-                Telp: {company?.phone || '-'} • Rek: {company?.bank_account || '-'}
+              <div className="text-[9px]">
+                Kantor Surabaya : Jl. Pesapen Kali No. 31 Surabaya. Tlp. 031 3503 741. Hp. 0811 3232 444
+              </div>
+              <div className="text-[9px]">
+                Kantor Makassar : Jl. Salodong No. 219-A Makassar Hp. 0811 3089 550
+              </div>
+              <div className="text-[9px]">
+                Email : dst.sby@gmail.com{company?.bank_account ? ` • Rek: ${company.bank_account}` : ''}
               </div>
             </div>
           </div>

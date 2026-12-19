@@ -354,6 +354,16 @@ export default async function ShipmentDetailPage({
                 </span>
                 <span className="text-gray-900">{formatRupiah(shipment.other_cost)}</span>
               </div>
+              {Number(shipment.tax_amount || 0) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">
+                    PPN ({Number(shipment.tax_rate || 0)}%):
+                  </span>
+                  <span className="text-gray-900 font-semibold">
+                    {formatRupiah(Number(shipment.tax_amount || 0))}
+                  </span>
+                </div>
+              )}
               {shipment.stt_notes && (
                 <div className="pt-1.5 text-[11px] text-slate-600 bg-slate-50 p-2 rounded-xl border border-slate-200">
                   <span className="font-bold text-gray-800">Note STT:</span> {shipment.stt_notes}

@@ -70,6 +70,7 @@ export interface CreateShipmentPayload {
   packing_cost?: number;
   insurance_cost?: number;
   other_cost?: number;
+  tax_rate?: number;
   handling_notes?: string;
   stt_notes?: string;
 
@@ -225,12 +226,26 @@ export async function getShipmentById(id: string) {
   };
 }
 
-/* Menyusun objek record bersih untuk insert/update ke tabel shipments dengan sanitasi angka biaya & default status bayar. */
+/* Menyusun objek record bersih untuk insert/update ke tabel shipments dengan sanitasi angka biaya, PPN opsional & default status bayar. */
 function buildShipmentRecord(
   payload: CreateShipmentPayload,
   receiptNumber: string,
-  includePickupDate: boolean
+  includePickupDate: boolean,
+  includeTaxColumns = true
 ) {
+  const shippingCost = sanitizeNonNegative(payload.shipping_cost, 'Ongkir utama');
+  const packingCost = sanitizeNonNegative(payload.packing_cost, 'Biaya packing');
+  const insuranceCost = sanitizeNonNegative(payload.insurance_cost, 'Biaya asuransi');
+  const otherCost = sanitizeNonNegative(payload.other_cost, 'Biaya handling / lain-lain');
+  const rawTaxRate = Number(payload.tax_rate || 0);
+  const safeTaxRate =
+    Number.isFinite(rawTaxRate) && rawTaxRate > 0
+      ? Math.min(100, Number(rawTaxRate.toFixed(2)))
+      : 0;
+  const subtotal = shippingCost + packingCost + insuranceCost + otherCost;
+  const taxAmount =
+    safeTaxRate > 0 ? Math.round((subtotal * safeTaxRate) / 100) : 0;
+
   return {
     member_id: payload.member_id || null,
     receipt_number: receiptNumber,
@@ -267,10 +282,13 @@ function buildShipmentRecord(
         ? sanitizePositiveOrZeroFloat(payload.borongan_kg || 0, 'Berat borongan')
         : 0,
     rate_per_unit: sanitizeNonNegative(payload.rate_per_unit, 'Tarif per unit'),
-    shipping_cost: sanitizeNonNegative(payload.shipping_cost, 'Ongkir utama'),
-    packing_cost: sanitizeNonNegative(payload.packing_cost, 'Biaya packing'),
-    insurance_cost: sanitizeNonNegative(payload.insurance_cost, 'Biaya asuransi'),
-    other_cost: sanitizeNonNegative(payload.other_cost, 'Biaya handling / lain-lain'),
+    shipping_cost: shippingCost,
+    packing_cost: packingCost,
+    insurance_cost: insuranceCost,
+    other_cost: otherCost,
+    ...(includeTaxColumns
+      ? { tax_rate: safeTaxRate, tax_amount: taxAmount }
+      : {}),
     handling_notes: payload.handling_notes?.trim() || null,
     stt_notes: payload.stt_notes?.trim() || null,
 
@@ -494,13 +512,23 @@ export async function createShipment(payload: CreateShipmentPayload) {
     .select()
     .single();
 
-  if (shipmentError && shipmentError.message?.includes('pickup_date')) {
+  if (
+    shipmentError &&
+    (shipmentError.message?.includes('pickup_date') ||
+      shipmentError.message?.includes('tax_rate') ||
+      shipmentError.message?.includes('tax_amount'))
+  ) {
     const retry = await supabase
       .from('shipments')
       .insert({
         company_id: companyId,
         shipment_status: 'Pending',
-        ...buildShipmentRecord(finalPayload, receiptNumber, false),
+        ...buildShipmentRecord(
+          finalPayload,
+          receiptNumber,
+          !shipmentError.message?.includes('pickup_date'),
+          false
+        ),
       })
       .select()
       .single();
@@ -655,10 +683,22 @@ export async function updateShipment(
     .select()
     .single();
 
-  if (shipmentError && shipmentError.message?.includes('pickup_date')) {
+  if (
+    shipmentError &&
+    (shipmentError.message?.includes('pickup_date') ||
+      shipmentError.message?.includes('tax_rate') ||
+      shipmentError.message?.includes('tax_amount'))
+  ) {
     const retry = await supabase
       .from('shipments')
-      .update(buildShipmentRecord(safePayload, receiptNumber, false))
+      .update(
+        buildShipmentRecord(
+          safePayload,
+          receiptNumber,
+          !shipmentError.message?.includes('pickup_date'),
+          false
+        )
+      )
       .eq('id', id)
       .eq('company_id', companyId)
       .select()

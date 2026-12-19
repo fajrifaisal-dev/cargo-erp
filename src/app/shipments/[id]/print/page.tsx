@@ -123,18 +123,22 @@ export default async function PrintShipmentPage({
             )}
           </div>
 
-          <div className="flex-1 text-center">
+          <div className="flex-1 text-center leading-snug">
             <div className="text-base font-black uppercase tracking-wide leading-tight">
               {companyName}
             </div>
-            {companySub && (
-              <div className="text-[10px] font-bold tracking-wider">
-                {companySub}
+            <div className="text-[9.5px] font-bold tracking-wide">
+              {companySub ||
+                'Ekspedisi Lintasan Kalimantan & Sulawesi Via Kapal Ferry dan Kontainer'}
+            </div>
+            <div className="text-[8.8px] text-black mt-0.5 space-y-0.5">
+              <div>
+                Kantor Surabaya : Jl. Pesapen Kali No. 31 Surabaya. Tlp. 031 3503 741. Hp. 0811 3232 444
               </div>
-            )}
-            <div className="text-[9.5px] text-black">
-              {company?.address || 'Jl. Pesapen Kali No. 31, Surabaya'}
-              {company?.phone ? ` • Telp: ${company.phone}` : ''}
+              <div>
+                Kantor Makassar : Jl. Salodong No. 219-A Makassar Hp. 0811 3089 550
+              </div>
+              <div>Email : dst.sby@gmail.com</div>
             </div>
           </div>
 
@@ -346,6 +350,12 @@ export default async function PrintShipmentPage({
                       Biaya Handling{shipment.handling_notes ? ` (${shipment.handling_notes})` : ''}:
                     </span>
                     <span>{formatRupiah(shipment.other_cost)}</span>
+                  </div>
+                )}
+                {Number(shipment.tax_amount || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span>PPN ({Number(shipment.tax_rate || 0)}%):</span>
+                    <span>{formatRupiah(Number(shipment.tax_amount || 0))}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-black text-[11px] border-t border-black pt-0.5 mt-0.5">

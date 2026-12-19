@@ -162,6 +162,15 @@ export function CreateShipmentForm({
   const [otherCost, setOtherCost] = useState<number>(
     Number(initialData?.other_cost ?? 0)
   );
+  const [taxEnabled, setTaxEnabled] = useState<boolean>(
+    Number(initialData?.tax_rate ?? 0) > 0 ||
+      Number(initialData?.tax_amount ?? 0) > 0
+  );
+  const [taxRate, setTaxRate] = useState<string>(
+    Number(initialData?.tax_rate ?? 0) > 0
+      ? String(initialData?.tax_rate)
+      : '1.1'
+  );
   const [handlingNotes, setHandlingNotes] = useState<string>(
     initialData?.handling_notes || ''
   );
@@ -224,6 +233,8 @@ export function CreateShipmentForm({
           if (d.hasInsurance === 'Ya' || d.hasInsurance === 'Tidak') setHasInsurance(d.hasInsurance);
           if (typeof d.insuranceCost === 'number') setInsuranceCost(d.insuranceCost);
           if (typeof d.otherCost === 'number') setOtherCost(d.otherCost);
+          if (typeof d.taxEnabled === 'boolean') setTaxEnabled(d.taxEnabled);
+          if (typeof d.taxRate === 'string') setTaxRate(d.taxRate);
           if (typeof d.handlingNotes === 'string') setHandlingNotes(d.handlingNotes);
           if (typeof d.sttNotes === 'string') setSttNotes(d.sttNotes);
           if (['Cash', 'COD', 'Invoice'].includes(d.paymentType)) setPaymentType(d.paymentType);
@@ -276,6 +287,8 @@ export function CreateShipmentForm({
           hasInsurance,
           insuranceCost,
           otherCost,
+          taxEnabled,
+          taxRate,
           handlingNotes,
           sttNotes,
           paymentType,
@@ -320,6 +333,8 @@ export function CreateShipmentForm({
     hasInsurance,
     insuranceCost,
     otherCost,
+    taxEnabled,
+    taxRate,
     handlingNotes,
     sttNotes,
     paymentType,
@@ -412,6 +427,15 @@ export function CreateShipmentForm({
     setHasInsurance(ins > 0 ? 'Ya' : 'Tidak');
     setInsuranceCost(ins);
     setOtherCost(Number(initialData?.other_cost ?? 0));
+    setTaxEnabled(
+      Number(initialData?.tax_rate ?? 0) > 0 ||
+        Number(initialData?.tax_amount ?? 0) > 0
+    );
+    setTaxRate(
+      Number(initialData?.tax_rate ?? 0) > 0
+        ? String(initialData?.tax_rate)
+        : '1.1'
+    );
     setHandlingNotes(initialData?.handling_notes || '');
     setSttNotes(initialData?.stt_notes || '');
     setPaymentType(initialData?.payment_type || 'Invoice');
@@ -600,11 +624,20 @@ export function CreateShipmentForm({
   const effectiveInsuranceCost =
     hasInsurance === 'Ya' ? Number(insuranceCost || 0) : 0;
 
-  const totalBill =
+  const parsedTaxRate = taxEnabled
+    ? Math.min(100, Math.max(0, parseFloat(taxRate.replace(',', '.')) || 0))
+    : 0;
+
+  const subtotalBill =
     Number(shippingCost || 0) +
     Number(packingCost || 0) +
     effectiveInsuranceCost +
     Number(otherCost || 0);
+
+  const taxAmount =
+    parsedTaxRate > 0 ? Math.round((subtotalBill * parsedTaxRate) / 100) : 0;
+
+  const totalBill = subtotalBill + taxAmount;
 
   /* Khusus Mode Pro: cek limit piutang member secara live saat memilih member & tipe pembayaran Invoice */
   useEffect(() => {
@@ -732,6 +765,7 @@ export function CreateShipmentForm({
       packing_cost: Number(packingCost || 0),
       insurance_cost: effectiveInsuranceCost,
       other_cost: Number(otherCost || 0),
+      tax_rate: parsedTaxRate,
       handling_notes: handlingNotes.trim() || undefined,
       stt_notes: sttNotes.trim() || undefined,
 
@@ -1784,13 +1818,44 @@ export function CreateShipmentForm({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 bg-slate-50 px-5 py-2.5 rounded-2xl border border-slate-200">
-            <span className="text-slate-600 font-semibold text-xs">
-              Total Tagihan Resi:
-            </span>
-            <span className="text-lg font-extrabold text-brand tabular-nums">
-              {formatRupiah(totalBill)}
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            {/* Opsi PPN Opsional (default tidak dicentang, default tarif 1.1%) */}
+            <div className="flex items-center gap-2 bg-slate-50 px-3.5 py-2 rounded-2xl border border-slate-200">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-800 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={taxEnabled}
+                  onChange={(e) => setTaxEnabled(e.target.checked)}
+                  className="rounded border-slate-300 text-brand"
+                />
+                <span>PPN</span>
+              </label>
+              {taxEnabled && (
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={taxRate}
+                    onChange={(e) => setTaxRate(e.target.value)}
+                    aria-label="Persentase PPN"
+                    className="w-14 h-7 px-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-gray-900 text-right tabular-nums focus:outline-none focus:border-brand"
+                  />
+                  <span className="text-xs font-bold text-slate-500">%</span>
+                  <span className="text-[11px] font-semibold text-slate-600 tabular-nums pl-1">
+                    ({formatRupiah(taxAmount)})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 bg-slate-50 px-5 py-2.5 rounded-2xl border border-slate-200">
+              <span className="text-slate-600 font-semibold text-xs">
+                Total Tagihan Resi:
+              </span>
+              <span className="text-lg font-extrabold text-brand tabular-nums">
+                {formatRupiah(totalBill)}
+              </span>
+            </div>
           </div>
         </div>
       </div>

@@ -67,7 +67,7 @@ export const DST_BRANCHES: ComproBranch[] = [
   {
     city: 'Makassar',
     label: 'Cabang Sulawesi',
-    address: 'Jl. Galangan Kapal Permandian II No. 5, Makassar, Sulawesi Selatan',
+    address: 'Jl. Salodong No. 219-A, Makassar, Sulawesi Selatan',
     whatsapp: '0811-3089-550',
     whatsappHref: 'https://wa.me/628113089550',
   },
