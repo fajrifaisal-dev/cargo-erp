@@ -75,6 +75,7 @@ export interface CreateShipmentPayload {
 
   payment_type: 'Cash' | 'COD' | 'Invoice';
   payment_status: 'Unpaid' | 'Paid';
+  auto_save_members?: boolean;
 
   items: Array<{
     package_type: string;
@@ -392,18 +393,103 @@ export async function createShipment(payload: CreateShipmentPayload) {
         payment_status: payload.payment_type === 'Cash' ? 'Paid' : 'Unpaid',
       };
 
+  // Auto-save Pengirim & Penerima baru ke Master Member di belakang layar (anti-duplikat case-insensitive)
+  let resolvedMemberId = safePayload.member_id || null;
+  if (safePayload.auto_save_members !== false) {
+    try {
+      const normalize = (s?: string | null) =>
+        (s || '').trim().replace(/\s+/g, ' ');
+      const candidates = [
+        {
+          role: 'sender' as const,
+          name: normalize(safePayload.sender_name),
+          phone: normalize(safePayload.sender_phone) || null,
+          address: normalize(safePayload.sender_address) || null,
+        },
+        {
+          role: 'receiver' as const,
+          name: normalize(safePayload.receiver_name),
+          phone: normalize(safePayload.receiver_phone) || null,
+          address: normalize(safePayload.receiver_address) || null,
+        },
+      ].filter((c) => c.name.length >= 2);
+
+      const { data: existingMembers } = await supabase
+        .from('members')
+        .select('id, name')
+        .eq('company_id', companyId);
+
+      const existingMap = new Map<string, string>();
+      for (const m of existingMembers || []) {
+        existingMap.set(normalize(m.name).toLowerCase(), m.id);
+      }
+
+      let insertedAny = false;
+      for (const cand of candidates) {
+        const key = cand.name.toLowerCase();
+        const foundId = existingMap.get(key);
+        if (foundId) {
+          if (
+            cand.role === 'sender' &&
+            !resolvedMemberId &&
+            safePayload.payment_type === 'Invoice'
+          ) {
+            resolvedMemberId = foundId;
+          }
+          continue;
+        }
+        const { data: created } = await supabase
+          .from('members')
+          .insert({
+            company_id: companyId,
+            name: cand.name,
+            phone: cand.phone,
+            address: cand.address,
+            payment_term_days: 14,
+            credit_limit: 0,
+          })
+          .select('id')
+          .single();
+
+        if (created?.id) {
+          existingMap.set(key, created.id);
+          insertedAny = true;
+          if (
+            cand.role === 'sender' &&
+            !resolvedMemberId &&
+            safePayload.payment_type === 'Invoice'
+          ) {
+            resolvedMemberId = created.id;
+          }
+        }
+      }
+
+      if (insertedAny) {
+        revalidatePath('/members');
+        revalidatePath('/shipments/new');
+      }
+    } catch (memberSyncErr) {
+      console.warn('[createShipment.autoSaveMembers]', memberSyncErr);
+    }
+  }
+
+  const finalPayload: CreateShipmentPayload = {
+    ...safePayload,
+    member_id: resolvedMemberId,
+  };
+
   // Generate tenant-aware receipt number: {PREFIX}-{UNIQUE_NUM}-{DD-MM-YYYY}
   const receiptNumber =
-    safePayload.receipt_number && safePayload.receipt_number.trim() !== ''
-      ? safePayload.receipt_number.trim()
-      : await generateTenantReceiptNumber(companyId, safePayload.booking_date);
+    finalPayload.receipt_number && finalPayload.receipt_number.trim() !== ''
+      ? finalPayload.receipt_number.trim()
+      : await generateTenantReceiptNumber(companyId, finalPayload.booking_date);
 
   let { data: shipment, error: shipmentError } = await supabase
     .from('shipments')
     .insert({
       company_id: companyId,
       shipment_status: 'Pending',
-      ...buildShipmentRecord(safePayload, receiptNumber, true),
+      ...buildShipmentRecord(finalPayload, receiptNumber, true),
     })
     .select()
     .single();
@@ -414,7 +500,7 @@ export async function createShipment(payload: CreateShipmentPayload) {
       .insert({
         company_id: companyId,
         shipment_status: 'Pending',
-        ...buildShipmentRecord(safePayload, receiptNumber, false),
+        ...buildShipmentRecord(finalPayload, receiptNumber, false),
       })
       .select()
       .single();

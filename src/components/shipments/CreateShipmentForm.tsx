@@ -182,6 +182,152 @@ export function CreateShipmentForm({
   );
   const [showAllItems, setShowAllItems] = useState(false);
   const [autoCalculate, setAutoCalculate] = useState(!isEdit);
+  const [autoSaveMembers, setAutoSaveMembers] = useState(true);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftReady, setDraftReady] = useState(isEdit);
+
+  const draftStorageKey = `cargo_erp_stt_draft_${tenantPrefix.toLowerCase()}`;
+
+  // Restore cached STT draft on page reload (new STT mode only)
+  useEffect(() => {
+    if (isEdit) return;
+    try {
+      const raw = window.localStorage.getItem(draftStorageKey);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && typeof d === 'object') {
+          if (typeof d.receiptNumber === 'string') setReceiptNumber(d.receiptNumber);
+          if (typeof d.bookingDate === 'string' && d.bookingDate) setBookingDate(d.bookingDate);
+          if (typeof d.pickupDate === 'string' && d.pickupDate) setPickupDate(d.pickupDate);
+          if (typeof d.refNumber === 'string') setRefNumber(d.refNumber);
+          if (typeof d.memberId === 'string') setMemberId(d.memberId);
+          if (typeof d.senderName === 'string') setSenderName(d.senderName);
+          if (typeof d.senderPhone === 'string') setSenderPhone(d.senderPhone);
+          if (typeof d.senderAddress === 'string') setSenderAddress(d.senderAddress);
+          if (typeof d.receiverName === 'string') setReceiverName(d.receiverName);
+          if (typeof d.receiverPhone === 'string') setReceiverPhone(d.receiverPhone);
+          if (typeof d.receiverAddress === 'string') setReceiverAddress(d.receiverAddress);
+          if (typeof d.originCity === 'string' && d.originCity) setOriginCity(d.originCity);
+          if (typeof d.destinationCity === 'string' && d.destinationCity) setDestinationCity(d.destinationCity);
+          if (typeof d.deliveryProvince === 'string') setDeliveryProvince(d.deliveryProvince);
+          if (typeof d.serviceType === 'string' && d.serviceType) setServiceType(d.serviceType);
+          if (typeof d.transportVia === 'string' && d.transportVia) setTransportVia(d.transportVia);
+          if (typeof d.goodsDescription === 'string') setGoodsDescription(d.goodsDescription);
+          if (typeof d.handlingInstructions === 'string') setHandlingInstructions(d.handlingInstructions);
+          if (['Weight', 'Volume', 'Flat', 'Borongan'].includes(d.chargeableType)) {
+            setChargeableType(d.chargeableType);
+          }
+          if (typeof d.boronganKoli === 'number') setBoronganKoli(d.boronganKoli);
+          if (typeof d.boronganKg === 'number') setBoronganKg(d.boronganKg);
+          if (typeof d.ratePerUnit === 'number') setRatePerUnit(d.ratePerUnit);
+          if (typeof d.shippingCost === 'number') setShippingCost(d.shippingCost);
+          if (d.hasInsurance === 'Ya' || d.hasInsurance === 'Tidak') setHasInsurance(d.hasInsurance);
+          if (typeof d.insuranceCost === 'number') setInsuranceCost(d.insuranceCost);
+          if (typeof d.otherCost === 'number') setOtherCost(d.otherCost);
+          if (typeof d.handlingNotes === 'string') setHandlingNotes(d.handlingNotes);
+          if (typeof d.sttNotes === 'string') setSttNotes(d.sttNotes);
+          if (['Cash', 'COD', 'Invoice'].includes(d.paymentType)) setPaymentType(d.paymentType);
+          if (d.paymentStatus === 'Paid' || d.paymentStatus === 'Unpaid') setPaymentStatus(d.paymentStatus);
+          if (Array.isArray(d.items)) {
+            setItems(d.items);
+            setQuickKoliCount(d.items.length);
+          }
+          if (typeof d.autoCalculate === 'boolean') setAutoCalculate(d.autoCalculate);
+          if (typeof d.autoSaveMembers === 'boolean') setAutoSaveMembers(d.autoSaveMembers);
+          setDraftRestored(true);
+        }
+      }
+    } catch {
+      // Ignore corrupted localStorage draft
+    } finally {
+      setDraftReady(true);
+    }
+  }, [isEdit, draftStorageKey]);
+
+  // Persist draft automatically to localStorage (debounced 400ms)
+  useEffect(() => {
+    if (isEdit || !draftReady) return;
+    const timer = setTimeout(() => {
+      try {
+        const snapshot = {
+          receiptNumber,
+          bookingDate,
+          pickupDate,
+          refNumber,
+          memberId,
+          senderName,
+          senderPhone,
+          senderAddress,
+          receiverName,
+          receiverPhone,
+          receiverAddress,
+          originCity,
+          destinationCity,
+          deliveryProvince,
+          serviceType,
+          transportVia,
+          goodsDescription,
+          handlingInstructions,
+          chargeableType,
+          boronganKoli,
+          boronganKg,
+          ratePerUnit,
+          shippingCost,
+          hasInsurance,
+          insuranceCost,
+          otherCost,
+          handlingNotes,
+          sttNotes,
+          paymentType,
+          paymentStatus,
+          items,
+          autoCalculate,
+          autoSaveMembers,
+        };
+        window.localStorage.setItem(draftStorageKey, JSON.stringify(snapshot));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [
+    isEdit,
+    draftReady,
+    draftStorageKey,
+    receiptNumber,
+    bookingDate,
+    pickupDate,
+    refNumber,
+    memberId,
+    senderName,
+    senderPhone,
+    senderAddress,
+    receiverName,
+    receiverPhone,
+    receiverAddress,
+    originCity,
+    destinationCity,
+    deliveryProvince,
+    serviceType,
+    transportVia,
+    goodsDescription,
+    handlingInstructions,
+    chargeableType,
+    boronganKoli,
+    boronganKg,
+    ratePerUnit,
+    shippingCost,
+    hasInsurance,
+    insuranceCost,
+    otherCost,
+    handlingNotes,
+    sttNotes,
+    paymentType,
+    paymentStatus,
+    items,
+    autoCalculate,
+    autoSaveMembers,
+  ]);
 
   // Pro-only helpers (tidak aktif di mode Standard)
   const [tariffLookupLoading, setTariffLookupLoading] = useState(false);
@@ -198,6 +344,16 @@ export function CreateShipmentForm({
         value: m.id,
         label: m.name,
         subLabel: `TOP: ${m.payment_term_days} hr${m.phone ? ` • ${m.phone}` : ''}`,
+      })),
+    [members]
+  );
+
+  const memberNameOptions = useMemo(
+    () =>
+      members.map((m) => ({
+        value: m.name,
+        label: m.name,
+        subLabel: [m.phone, m.address].filter(Boolean).join(' • ') || `TOP: ${m.payment_term_days} hr`,
       })),
     [members]
   );
@@ -264,6 +420,14 @@ export function CreateShipmentForm({
     setQuickKoliCount(initialItems.length);
     setShowAllItems(false);
     setAutoCalculate(!isEdit);
+    setDraftRestored(false);
+    if (!isEdit) {
+      try {
+        window.localStorage.removeItem(draftStorageKey);
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const handleMemberChange = (id: string) => {
@@ -275,6 +439,31 @@ export function CreateShipmentForm({
       if (selected.address) setSenderAddress(selected.address);
       setPaymentType('Invoice');
       setPaymentStatus('Unpaid');
+    }
+  };
+
+  const handleSenderSelect = (nameVal: string) => {
+    setSenderName(nameVal);
+    const matched = members.find(
+      (m) => m.name.trim().toLowerCase() === nameVal.trim().toLowerCase()
+    );
+    if (matched) {
+      if (matched.phone) setSenderPhone(matched.phone);
+      if (matched.address) setSenderAddress(matched.address);
+      if (!memberId) {
+        setMemberId(matched.id);
+      }
+    }
+  };
+
+  const handleReceiverSelect = (nameVal: string) => {
+    setReceiverName(nameVal);
+    const matched = members.find(
+      (m) => m.name.trim().toLowerCase() === nameVal.trim().toLowerCase()
+    );
+    if (matched) {
+      if (matched.phone) setReceiverPhone(matched.phone);
+      if (matched.address) setReceiverAddress(matched.address);
     }
   };
 
@@ -548,6 +737,7 @@ export function CreateShipmentForm({
 
       payment_type: paymentType,
       payment_status: paymentStatus,
+      auto_save_members: autoSaveMembers,
 
       items:
         chargeableType === 'Borongan'
@@ -568,6 +758,11 @@ export function CreateShipmentForm({
           router.push(`/shipments/${initialData.id}`);
         } else {
           const created = await createShipment(payload);
+          try {
+            window.localStorage.removeItem(draftStorageKey);
+          } catch {
+            // ignore
+          }
           router.push(`/shipments/${created.id}`);
         }
         router.refresh();
@@ -591,6 +786,21 @@ export function CreateShipmentForm({
       {errorMsg && (
         <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
           {errorMsg}
+        </div>
+      )}
+
+      {!isEdit && draftRestored && (
+        <div className="px-4 py-2.5 rounded-2xl bg-blue-50 border border-blue-200 text-blue-800 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">
+            Draft pengisian STT sebelumnya dipulihkan otomatis.
+          </span>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="text-xs font-bold underline hover:text-blue-950"
+          >
+            Hapus Draft &amp; Mulai Baru
+          </button>
         </div>
       )}
 
@@ -720,20 +930,25 @@ export function CreateShipmentForm({
       {/* Section 2 & 3 */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-3 shadow-sm min-w-0">
-          <div className="font-bold text-gray-900 uppercase tracking-wider text-xs pb-2 border-b border-slate-100">
-            2. Pihak Pengirim (Shipper)
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="font-bold text-gray-900 uppercase tracking-wider text-xs">
+              2. Pihak Pengirim (Shipper)
+            </div>
+            <span className="text-[10px] font-semibold text-slate-400">
+              Cari Master Member atau ketik baru
+            </span>
           </div>
           <div>
             <label className="block text-slate-600 font-semibold mb-1">
               Pelanggan / Pengirim *
             </label>
-            <input
-              type="text"
+            <SearchableSelect
+              options={memberNameOptions}
               value={senderName}
-              onChange={(e) => setSenderName(e.target.value)}
-              placeholder="Nama Toko / Pabrik / Perorangan"
-              className={inputCls}
-              required
+              onChange={handleSenderSelect}
+              placeholder="Pilih dari Master Member atau ketik nama baru..."
+              searchPlaceholder="Cari nama member atau ketik nama baru..."
+              allowCustom
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -778,20 +993,31 @@ export function CreateShipmentForm({
         </div>
 
         <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3 shadow-sm">
-          <div className="font-bold text-gray-900 uppercase tracking-wider text-xs pb-2 border-b border-slate-100">
-            3. Pihak Penerima (Consignee)
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="font-bold text-gray-900 uppercase tracking-wider text-xs">
+              3. Pihak Penerima (Consignee)
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoSaveMembers}
+                onChange={(e) => setAutoSaveMembers(e.target.checked)}
+                className="rounded border-slate-300 text-brand"
+              />
+              <span>Auto-simpan nama baru ke Member</span>
+            </label>
           </div>
           <div>
             <label className="block text-slate-600 font-semibold mb-1">
               Penerima *
             </label>
-            <input
-              type="text"
+            <SearchableSelect
+              options={memberNameOptions}
               value={receiverName}
-              onChange={(e) => setReceiverName(e.target.value)}
-              placeholder="Nama Toko Tujuan / Penerima"
-              className={inputCls}
-              required
+              onChange={handleReceiverSelect}
+              placeholder="Pilih dari Master Member atau ketik nama baru..."
+              searchPlaceholder="Cari nama member atau ketik nama baru..."
+              allowCustom
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1358,21 +1584,22 @@ export function CreateShipmentForm({
             </select>
           </div>
 
-          <div className="min-w-0">
-            <label className="block text-slate-600 font-semibold mb-1">
-              {chargeableType === 'Borongan' ? 'Tarif Satuan (Otomatis)' : 'Tarif Satuan (Rp)'}
-            </label>
-            <input
-              type="number"
-              disabled={chargeableType === 'Borongan'}
-              value={chargeableType === 'Borongan' ? '' : ratePerUnit || ''}
-              onChange={(e) =>
-                setRatePerUnit(parseFloat(e.target.value) || 0)
-              }
-              placeholder={chargeableType === 'Borongan' ? 'Mode Borongan' : '0'}
-              className={`${inputCls} tabular-nums disabled:opacity-50`}
-            />
-          </div>
+          {chargeableType !== 'Borongan' && (
+            <div className="min-w-0">
+              <label className="block text-slate-600 font-semibold mb-1">
+                Tarif Satuan (Rp)
+              </label>
+              <input
+                type="number"
+                value={ratePerUnit || ''}
+                onChange={(e) =>
+                  setRatePerUnit(parseFloat(e.target.value) || 0)
+                }
+                placeholder="0"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+          )}
 
           <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
@@ -1389,19 +1616,7 @@ export function CreateShipmentForm({
             />
           </div>
 
-          <div className="min-w-0">
-            <label className="block text-slate-600 font-semibold mb-1">
-              Biaya Packing
-            </label>
-            <input
-              type="number"
-              value={packingCost || ''}
-              onChange={(e) =>
-                setPackingCost(parseFloat(e.target.value) || 0)
-              }
-              className={`${inputCls} tabular-nums`}
-            />
-          </div>
+          {/* Biaya Packing disembunyikan untuk operasional PT. DST (tetap default 0 di state & DB) */}
 
           <div className="min-w-0">
             <label className="block text-slate-600 font-semibold mb-1">
