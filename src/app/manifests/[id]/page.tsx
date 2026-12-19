@@ -4,6 +4,7 @@ import {
   Printer,
   ArrowLeft,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import {
   getManifestById,
@@ -87,6 +88,14 @@ export default async function ManifestDetailPage({
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kembali</span>
+            </Link>
+
+            <Link
+              href={`/manifests/${manifest.id}/edit`}
+              className="flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-white hover:bg-slate-50 text-gray-800 border border-slate-200 text-xs font-semibold shadow-sm"
+            >
+              <Pencil className="w-3.5 h-3.5 text-brand" />
+              <span>Edit DM</span>
             </Link>
 
             <AssignShipmentsModal

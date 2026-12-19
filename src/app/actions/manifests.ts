@@ -267,6 +267,103 @@ export async function createManifest(payload: {
   return data as ManifestShipment;
 }
 
+/* Server Action [PATCH]: Mengedit informasi header Manifest (DM) yang sudah dibuat (No. DM, Pelayaran, Kapal, Tujuan, ETD, Biaya Freight, Nopol, Supir, Kenek). */
+export async function updateManifest(
+  manifestId: string,
+  payload: {
+    manifest_number?: string;
+    vendor_name: string;
+    vessel_name?: string;
+    destination_city: string;
+    departure_date: string;
+    vendor_cost: number;
+    plate_number?: string;
+    driver_name?: string;
+    helper_name?: string;
+  }
+) {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+
+  const vendorCost = Math.max(0, Math.round(Number(payload.vendor_cost || 0)));
+
+  const basePatch: Record<string, string | number | null> = {
+    vendor_name: payload.vendor_name.trim(),
+    vessel_name: payload.vessel_name?.trim() || null,
+    destination_city: payload.destination_city.trim(),
+    departure_date: payload.departure_date,
+    vendor_cost: Number.isFinite(vendorCost) ? vendorCost : 0,
+  };
+
+  if (payload.manifest_number?.trim()) {
+    basePatch.manifest_number = payload.manifest_number.trim();
+  }
+
+  const fullPatch = {
+    ...basePatch,
+    plate_number: payload.plate_number?.trim() || null,
+    driver_name: payload.driver_name?.trim() || null,
+    helper_name: payload.helper_name?.trim() || null,
+  };
+
+  let { data, error } = await supabase
+    .from('manifest_shipments')
+    .update(fullPatch)
+    .eq('id', manifestId)
+    .eq('company_id', companyId)
+    .select()
+    .single();
+
+  if (
+    error &&
+    /column.*(helper_name|plate_number|driver_name)/i.test(error.message || '')
+  ) {
+    const retry = await supabase
+      .from('manifest_shipments')
+      .update(basePatch)
+      .eq('id', manifestId)
+      .eq('company_id', companyId)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    throw new Error(
+      safeActionErrorMessage(
+        'updateManifest',
+        error,
+        'Gagal memperbarui data manifest.'
+      )
+    );
+  }
+
+  const crewInfo = [
+    payload.plate_number?.trim() ? `Nopol ${payload.plate_number.trim()}` : null,
+    payload.driver_name?.trim() ? `Supir ${payload.driver_name.trim()}` : null,
+    payload.helper_name?.trim() ? `Kenek ${payload.helper_name.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  await logEntityActivity({
+    companyId,
+    entityType: 'manifest',
+    entityId: manifestId,
+    newStatus: 'Manifest Diedit',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: `${payload.vendor_name.trim()}${payload.vessel_name?.trim() ? ` (${payload.vessel_name.trim()})` : ''} • Tujuan ${payload.destination_city.trim()}${crewInfo ? ` • ${crewInfo}` : ''}`,
+  });
+
+  revalidatePath('/manifests');
+  revalidatePath(`/manifests/${manifestId}`);
+  revalidatePath(`/manifests/${manifestId}/print`);
+  return data as ManifestShipment;
+}
+
 /* Server Action [PATCH]: Memasukkan banyak STT terpilih ke dalam 1 Manifest (AssignShipmentsModal), sekaligus menyimpan Jenis Barang & Keterangan khusus DM tanpa mengubah data asli STT. */
 export async function assignShipmentsToManifest(
   manifestId: string,
