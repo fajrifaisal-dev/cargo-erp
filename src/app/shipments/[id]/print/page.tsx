@@ -70,11 +70,10 @@ export default async function PrintShipmentPage({
 
   return (
     <div className="bg-white text-black min-h-screen p-4 sm:p-6 font-sans text-[10.5px] leading-snug">
-      {/* CSS Khusus Half-F4 (215mm x 165mm — F4 dibagi 2) — Support Continuous Form Dot Matrix Epson LX-310 & Printer Biasa */}
+      {/* CSS Khusus Half-F4 / Dot Matrix Epson LX-310 — Tanpa @page size agar Chrome tidak auto-rotate 90 derajat (landscape) */}
       <style>{`
         @media print {
           @page {
-            size: 215mm 165mm;
             margin: 5mm 7mm;
           }
           body {
@@ -87,9 +86,24 @@ export default async function PrintShipmentPage({
             display: none !important;
           }
           .dot-matrix-sheet {
-            max-width: 100% !important;
-            margin: 0 !important;
+            width: 100% !important;
+            max-width: 201mm !important;
+            margin: 0 auto !important;
             padding: 0 !important;
+            font-family: Arial, Helvetica, sans-serif !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            color: #000000 !important;
+            -webkit-font-smoothing: none !important;
+          }
+          .dot-matrix-sheet * {
+            color: #000000 !important;
+            border-color: #000000 !important;
+          }
+          .dot-matrix-sheet .font-bold,
+          .dot-matrix-sheet .font-extrabold,
+          .dot-matrix-sheet .font-black {
+            font-weight: 800 !important;
           }
           .dot-bg {
             background: transparent !important;
