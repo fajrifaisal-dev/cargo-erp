@@ -352,6 +352,17 @@ export default async function PrintShipmentPage({
                     <span>{formatRupiah(shipment.other_cost)}</span>
                   </div>
                 )}
+                <div className="flex justify-between font-bold border-t border-dotted border-black pt-0.5 mt-0.5">
+                  <span>{Number(shipment.tax_amount || 0) > 0 ? 'Subtotal (DPP):' : 'Subtotal:'}</span>
+                  <span>
+                    {formatRupiah(
+                      Number(shipment.shipping_cost || 0) +
+                        Number(shipment.packing_cost || 0) +
+                        Number(shipment.insurance_cost || 0) +
+                        Number(shipment.other_cost || 0)
+                    )}
+                  </span>
+                </div>
                 {Number(shipment.tax_amount || 0) > 0 && (
                   <div className="flex justify-between">
                     <span>PPN ({Number(shipment.tax_rate || 0)}%):</span>
@@ -359,7 +370,7 @@ export default async function PrintShipmentPage({
                   </div>
                 )}
                 <div className="flex justify-between font-black text-[11px] border-t border-black pt-0.5 mt-0.5">
-                  <span>TOTAL HARGA:</span>
+                  <span>TOTAL TAGIHAN:</span>
                   <span>{formatRupiah(shipment.total_bill)}</span>
                 </div>
               </div>

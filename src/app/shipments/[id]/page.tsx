@@ -354,6 +354,17 @@ export default async function ShipmentDetailPage({
                 </span>
                 <span className="text-gray-900">{formatRupiah(shipment.other_cost)}</span>
               </div>
+              <div className="pt-1.5 border-t border-dashed border-slate-200 flex justify-between font-bold text-gray-800">
+                <span>{Number(shipment.tax_amount || 0) > 0 ? 'Subtotal (DPP):' : 'Subtotal:'}</span>
+                <span>
+                  {formatRupiah(
+                    Number(shipment.shipping_cost || 0) +
+                      Number(shipment.packing_cost || 0) +
+                      Number(shipment.insurance_cost || 0) +
+                      Number(shipment.other_cost || 0)
+                  )}
+                </span>
+              </div>
               {Number(shipment.tax_amount || 0) > 0 && (
                 <div className="flex justify-between">
                   <span className="text-slate-500">
