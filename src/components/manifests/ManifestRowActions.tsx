@@ -10,6 +10,7 @@ import {
   Eye,
   History,
   Loader2,
+  Pencil,
   Printer,
   RefreshCw,
   Ship,
@@ -198,6 +199,14 @@ export function ManifestRowActions({
             >
               <Eye className="w-3.5 h-3.5 text-slate-500" />
               <span>Detail &amp; Muat STT</span>
+            </Link>
+            <Link
+              href={`/manifests/${manifestId}/edit`}
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 font-semibold"
+            >
+              <Pencil className="w-3.5 h-3.5 text-amber-600" />
+              <span>Edit Daftar Muat</span>
             </Link>
             <button
               type="button"
