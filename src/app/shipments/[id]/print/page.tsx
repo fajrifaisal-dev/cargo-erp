@@ -70,11 +70,11 @@ export default async function PrintShipmentPage({
 
   return (
     <div className="bg-white text-black min-h-screen p-4 sm:p-6 font-sans text-[10.5px] leading-snug">
-      {/* CSS Khusus Half-A4 (210mm x 148mm) — Support Continuous Form Dot Matrix Epson LX-310 & Printer Biasa */}
+      {/* CSS Khusus Half-F4 (215mm x 165mm — F4 dibagi 2) — Support Continuous Form Dot Matrix Epson LX-310 & Printer Biasa */}
       <style>{`
         @media print {
           @page {
-            size: 210mm 148mm;
+            size: 215mm 165mm;
             margin: 5mm 7mm;
           }
           body {
@@ -99,8 +99,13 @@ export default async function PrintShipmentPage({
 
       {/* Print Controls (Hidden on Print) */}
       <div className="no-print max-w-4xl mx-auto mb-5 p-4 rounded-2xl bg-white border border-slate-200 text-gray-900 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div className="font-bold text-sm text-brand">
-          Cetak Surat Tanda Terima (Resi #{shipment.receipt_number})
+        <div>
+          <div className="font-bold text-sm text-brand">
+            Cetak Surat Tanda Terima (Resi #{shipment.receipt_number})
+          </div>
+          <div className="text-[11px] text-slate-500">
+            Format kertas: Setengah F4 (215 × 165 mm) — support Dot Matrix Epson LX-310 &amp; printer biasa.
+          </div>
         </div>
         <PrintButton label="Cetak Sekarang (Ctrl + P)" />
       </div>
