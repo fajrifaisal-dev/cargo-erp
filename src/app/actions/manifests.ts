@@ -234,10 +234,17 @@ export async function createManifest(payload: {
   return data as ManifestShipment;
 }
 
-/* Server Action [PATCH]: Memasukkan banyak STT terpilih ke dalam 1 Manifest (AssignShipmentsModal) dan otomatis mengubah status STT menjadi 'Muat Kapal'. */
+/* Server Action [PATCH]: Memasukkan banyak STT terpilih ke dalam 1 Manifest (AssignShipmentsModal), sekaligus menyimpan Jenis Barang & Keterangan khusus DM tanpa mengubah data asli STT. */
 export async function assignShipmentsToManifest(
   manifestId: string,
-  shipmentIds: string[]
+  shipmentIds: string[],
+  overrides?: Record<
+    string,
+    {
+      dm_goods_description?: string;
+      dm_notes?: string;
+    }
+  >
 ) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -259,6 +266,31 @@ export async function assignShipmentsToManifest(
         'Gagal menambahkan STT ke manifest.'
       )
     );
+  }
+
+  // Simpan Jenis Barang & Keterangan khusus DM (mis. DOOR / Diambil di Cabang) tanpa menimpa data asli STT
+  if (overrides && Object.keys(overrides).length > 0) {
+    for (const id of shipmentIds) {
+      const ov = overrides[id];
+      if (!ov) continue;
+      const patch: Record<string, string | null> = {};
+      if (typeof ov.dm_goods_description === 'string') {
+        patch.dm_goods_description = ov.dm_goods_description.trim() || null;
+      }
+      if (typeof ov.dm_notes === 'string') {
+        patch.dm_notes = ov.dm_notes.trim() || null;
+      }
+      if (Object.keys(patch).length > 0) {
+        const { error: patchErr } = await supabase
+          .from('shipments')
+          .update(patch)
+          .eq('id', id)
+          .eq('company_id', auth.activeCompanyId);
+        if (patchErr) {
+          console.warn('[assignShipmentsToManifest.dmFields]', formatSupabaseError(patchErr));
+        }
+      }
+    }
   }
 
   const { data: assignedRows } = await supabase

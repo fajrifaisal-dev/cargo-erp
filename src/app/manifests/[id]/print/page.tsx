@@ -133,6 +133,7 @@ export default async function PrintManifestPage({
               <th className="p-1.5 border-r border-black w-36">Pengirim (Shipper)</th>
               <th className="p-1.5 border-r border-black w-36">Penerima (Consignee)</th>
               <th className="p-1.5 border-r border-black">Jenis Barang</th>
+              <th className="p-1.5 border-r border-black w-28">Keterangan</th>
               <th className="p-1.5 border-r border-black w-14 text-center">Koli</th>
               <th className="p-1.5 border-r border-black w-16 text-right">Berat (Kg)</th>
               <th className="p-1.5 w-16 text-right">CBM</th>
@@ -158,7 +159,10 @@ export default async function PrintManifestPage({
                   <td className="p-1.5 border-r border-black font-bold">{s.receipt_number}</td>
                   <td className="p-1.5 border-r border-black truncate max-w-[140px]">{s.sender_name}</td>
                   <td className="p-1.5 border-r border-black truncate max-w-[140px]">{s.receiver_name}</td>
-                  <td className="p-1.5 border-r border-black">{s.goods_description}</td>
+                  <td className="p-1.5 border-r border-black">
+                    {s.dm_goods_description || s.goods_description}
+                  </td>
+                  <td className="p-1.5 border-r border-black">{s.dm_notes || '-'}</td>
                   <td className="p-1.5 border-r border-black text-center font-bold">{sKoli}</td>
                   <td className="p-1.5 border-r border-black text-right">{sKg}</td>
                   <td className="p-1.5 text-right">{sCBM.toFixed(3)}</td>
@@ -168,7 +172,7 @@ export default async function PrintManifestPage({
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-black font-bold bg-gray-100">
-              <td colSpan={5} className="p-1.5 border-r border-black text-right">
+              <td colSpan={6} className="p-1.5 border-r border-black text-right">
                 TOTAL MUATAN ({shipments.length} RESI):
               </td>
               <td className="p-1.5 border-r border-black text-center">{totalKoli} Koli</td>

@@ -125,6 +125,8 @@ export interface Shipment {
 
   goods_description: string;
   handling_instructions: string | null;
+  dm_goods_description?: string | null;
+  dm_notes?: string | null;
 
   chargeable_type: 'Weight' | 'Volume' | 'Flat' | 'Borongan';
   borongan_koli?: number | null;

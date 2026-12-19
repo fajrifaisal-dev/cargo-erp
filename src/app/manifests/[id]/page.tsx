@@ -227,7 +227,8 @@ export default async function ManifestDetailPage({
                     <th className="py-2.5 px-4">No. STT</th>
                     <th className="py-2.5 px-3">Pengirim</th>
                     <th className="py-2.5 px-3">Penerima</th>
-                    <th className="py-2.5 px-3">Muatan</th>
+                    <th className="py-2.5 px-3">Jenis Barang</th>
+                    <th className="py-2.5 px-3">Keterangan</th>
                     <th className="py-2.5 px-3">Koli / Kg</th>
                     <th className="py-2.5 px-3">Tagihan</th>
                     <th className="py-2.5 px-4 text-right">Keluarkan</th>
@@ -253,7 +254,12 @@ export default async function ManifestDetailPage({
                         </td>
                         <td className="py-2.5 px-3 text-gray-900 font-semibold">{s.sender_name}</td>
                         <td className="py-2.5 px-3 text-gray-900">{s.receiver_name}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{s.goods_description}</td>
+                        <td className="py-2.5 px-3 text-slate-600">
+                          {s.dm_goods_description || s.goods_description}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 font-semibold">
+                          {s.dm_notes || '-'}
+                        </td>
                         <td className="py-2.5 px-3 text-slate-600 tabular-nums">
                           {sKoli} Koli • {sKg} Kg
                         </td>
