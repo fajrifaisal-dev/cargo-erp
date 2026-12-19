@@ -8,6 +8,7 @@ import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { ArrowLeft, Save, Receipt, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { TablePagination } from '@/components/ui/TablePagination';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface CreateInvoiceFormProps {
   members: Member[];
@@ -57,6 +58,30 @@ export function CreateInvoiceForm({
   const [pageSize, setPageSize] = useState(10);
 
   const selectedMember = members.find((m) => m.id === memberId);
+
+  const unbilledCountByMember = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of unbilledShipments) {
+      if (!s.member_id) continue;
+      if (!s.invoice_id || (isEdit && s.invoice_id === initialInvoice?.id)) {
+        map.set(s.member_id, (map.get(s.member_id) || 0) + 1);
+      }
+    }
+    return map;
+  }, [unbilledShipments, isEdit, initialInvoice?.id]);
+
+  const memberOptions = useMemo(
+    () =>
+      members.map((m) => {
+        const count = unbilledCountByMember.get(m.id) || 0;
+        return {
+          value: m.id,
+          label: m.name,
+          subLabel: `${count > 0 ? `${count} STT siap tagih • ` : ''}TOP ${m.payment_term_days} hr${m.phone ? ` • ${m.phone}` : ''}`,
+        };
+      }),
+    [members, unbilledCountByMember]
+  );
 
   const availableShipments = useMemo(
     () =>
@@ -235,23 +260,24 @@ export function CreateInvoiceForm({
             <label className="block text-slate-600 font-semibold mb-1">
               Nama Member
             </label>
-            <select
-              value={memberId}
-              disabled={isEdit}
-              onChange={(e) => {
-                setMemberId(e.target.value);
-                setSelectedShipmentIds([]);
-                setSttSearch('');
-                setPage(1);
-              }}
-              className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-gray-900 font-semibold focus:outline-none focus:bg-white focus:border-brand disabled:opacity-70"
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            {isEdit ? (
+              <div className="h-9 px-3 bg-slate-100 border border-slate-200 rounded-xl text-gray-800 flex items-center font-semibold truncate">
+                {selectedMember?.name || '-'}
+              </div>
+            ) : (
+              <SearchableSelect
+                options={memberOptions}
+                value={memberId}
+                onChange={(nextId) => {
+                  setMemberId(nextId);
+                  setSelectedShipmentIds([]);
+                  setSttSearch('');
+                  setPage(1);
+                }}
+                placeholder="Cari & pilih nama member..."
+                searchPlaceholder="Ketik nama atau nomor HP member..."
+              />
+            )}
           </div>
 
           <div className="min-w-0">

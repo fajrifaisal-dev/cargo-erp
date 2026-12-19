@@ -24,6 +24,9 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
     new Date().toISOString().slice(0, 10)
   );
   const [vendorCost, setVendorCost] = useState<number>(0);
+  const [plateNumber, setPlateNumber] = useState('');
+  const [driverName, setDriverName] = useState('');
+  const [helperName, setHelperName] = useState('');
 
   const cityOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -61,6 +64,9 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
           destination_city: destinationCity.trim(),
           departure_date: departureDate,
           vendor_cost: Number(vendorCost || 0),
+          plate_number: plateNumber.trim() || undefined,
+          driver_name: driverName.trim() || undefined,
+          helper_name: helperName.trim() || undefined,
         });
 
         router.push(`/manifests/${created.id}`);
@@ -200,6 +206,52 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
               placeholder="0"
               className={`${inputCls} tabular-nums`}
             />
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-slate-100">
+          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+            Informasi Armada Truk &amp; Kru (Opsional)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">
+                Nomor Polisi (Nopol)
+              </label>
+              <input
+                type="text"
+                value={plateNumber}
+                onChange={(e) => setPlateNumber(e.target.value)}
+                placeholder="Contoh: L 9123 UX"
+                className={`${inputCls} font-mono uppercase`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">
+                Nama Supir
+              </label>
+              <input
+                type="text"
+                value={driverName}
+                onChange={(e) => setDriverName(e.target.value)}
+                placeholder="Nama supir truk"
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">
+                Nama Kenek
+              </label>
+              <input
+                type="text"
+                value={helperName}
+                onChange={(e) => setHelperName(e.target.value)}
+                placeholder="Nama kenek truk"
+                className={inputCls}
+              />
+            </div>
           </div>
         </div>
       </div>

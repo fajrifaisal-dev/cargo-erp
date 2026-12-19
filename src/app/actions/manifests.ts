@@ -163,6 +163,9 @@ export async function createManifest(payload: {
   destination_city: string;
   departure_date: string;
   vendor_cost: number;
+  plate_number?: string;
+  driver_name?: string;
+  helper_name?: string;
 }) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
@@ -195,20 +198,42 @@ export async function createManifest(payload: {
 
   const vendorCost = Math.max(0, Math.round(Number(payload.vendor_cost || 0)));
 
-  const { data, error } = await supabase
+  const basePayload = {
+    company_id: companyId,
+    manifest_number: manifestNumber,
+    vendor_name: payload.vendor_name,
+    vessel_name: payload.vessel_name || null,
+    destination_city: payload.destination_city,
+    departure_date: payload.departure_date,
+    vendor_cost: Number.isFinite(vendorCost) ? vendorCost : 0,
+    status: 'Transit' as const,
+  };
+
+  const fullPayload = {
+    ...basePayload,
+    plate_number: payload.plate_number?.trim() || null,
+    driver_name: payload.driver_name?.trim() || null,
+    helper_name: payload.helper_name?.trim() || null,
+  };
+
+  let { data, error } = await supabase
     .from('manifest_shipments')
-    .insert({
-      company_id: companyId,
-      manifest_number: manifestNumber,
-      vendor_name: payload.vendor_name,
-      vessel_name: payload.vessel_name || null,
-      destination_city: payload.destination_city,
-      departure_date: payload.departure_date,
-      vendor_cost: Number.isFinite(vendorCost) ? vendorCost : 0,
-      status: 'Transit',
-    })
+    .insert(fullPayload)
     .select()
     .single();
+
+  if (
+    error &&
+    /column.*(helper_name|plate_number|driver_name)/i.test(error.message || '')
+  ) {
+    const retry = await supabase
+      .from('manifest_shipments')
+      .insert(basePayload)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     throw new Error(
@@ -220,6 +245,14 @@ export async function createManifest(payload: {
     );
   }
 
+  const crewInfo = [
+    payload.plate_number?.trim() ? `Nopol ${payload.plate_number.trim()}` : null,
+    payload.driver_name?.trim() ? `Supir ${payload.driver_name.trim()}` : null,
+    payload.helper_name?.trim() ? `Kenek ${payload.helper_name.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
   await logEntityActivity({
     companyId,
     entityType: 'manifest',
@@ -227,7 +260,7 @@ export async function createManifest(payload: {
     newStatus: 'Manifest Dibuat',
     userId: auth.userId,
     userName: auth.profile?.full_name || auth.email || 'Admin',
-    notes: `${payload.vendor_name}${payload.vessel_name ? ` (${payload.vessel_name})` : ''} • Tujuan ${payload.destination_city}`,
+    notes: `${payload.vendor_name}${payload.vessel_name ? ` (${payload.vessel_name})` : ''} • Tujuan ${payload.destination_city}${crewInfo ? ` • ${crewInfo}` : ''}`,
   });
 
   revalidatePath('/manifests');

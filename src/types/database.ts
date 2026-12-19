@@ -40,6 +40,7 @@ export interface ManifestShipment {
   container_number?: string | null;
   seal_number?: string | null;
   driver_name?: string | null;
+  helper_name?: string | null;
   plate_number?: string | null;
   etd?: string | null;
   eta?: string | null;

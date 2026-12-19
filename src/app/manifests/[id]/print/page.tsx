@@ -106,6 +106,10 @@ export default async function PrintManifestPage({
               <span className="font-bold">TGL BERANGKAT (ETD): </span>
               {formatDateIndo(manifest.departure_date)}
             </div>
+            <div>
+              <span className="font-bold">NO. POLISI (TRUK): </span>
+              {manifest.plate_number || '-'}
+            </div>
           </div>
 
           <div className="space-y-1 text-right">
@@ -116,6 +120,10 @@ export default async function PrintManifestPage({
             <div>
               <span className="font-bold">PELABUHAN TUJUAN: </span>
               <span className="font-extrabold text-xs">{manifest.destination_city}</span>
+            </div>
+            <div>
+              <span className="font-bold">SUPIR / KENEK: </span>
+              {manifest.driver_name || '-'} / {manifest.helper_name || '-'}
             </div>
             <div>
               <span className="font-bold">STATUS VOYAGE: </span>

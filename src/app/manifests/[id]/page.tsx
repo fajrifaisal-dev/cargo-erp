@@ -146,6 +146,35 @@ export default async function ManifestDetailPage({
           </div>
         </div>
 
+        {(manifest.plate_number || manifest.driver_name || manifest.helper_name) && (
+          <div className="bg-white border border-slate-200 rounded-3xl px-5 py-3.5 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Nomor Polisi (Nopol)
+              </div>
+              <div className="text-sm font-bold font-mono text-gray-900 mt-0.5">
+                {manifest.plate_number || '-'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Supir
+              </div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">
+                {manifest.driver_name || '-'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Kenek
+              </div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">
+                {manifest.helper_name || '-'}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Status Bar */}
         <div className="bg-white border border-slate-200 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
           <span className="text-gray-900 font-bold">Ubah Status Perjalanan Kapal:</span>
