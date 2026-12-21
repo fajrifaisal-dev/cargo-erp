@@ -435,7 +435,8 @@ export async function createShipment(payload: CreateShipmentPayload) {
       const { data: existingMembers } = await supabase
         .from('members')
         .select('id, name')
-        .eq('company_id', companyId);
+        .eq('company_id', companyId)
+        .limit(5000);
 
       const existingMap = new Map<string, string>();
       for (const m of existingMembers || []) {

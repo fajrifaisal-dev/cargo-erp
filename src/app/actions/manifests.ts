@@ -26,6 +26,7 @@ interface RawManifestRow extends Omit<ManifestShipment, 'shipments'> {
     borongan_koli?: number | null;
     borongan_kg?: number | null;
     total_bill: number;
+    deleted_at?: string | null;
     items?: Array<{
       id: string;
       package_type: string;
@@ -35,62 +36,85 @@ interface RawManifestRow extends Omit<ManifestShipment, 'shipments'> {
   }>;
 }
 
-/* Server Action [GET]: Mengambil daftar Manifest (DM) milik tenant aktif untuk halaman /manifests beserta agregasi total STT, koli, berat aktual, dan CBM. */
+/* Server Action [GET]: Mengambil daftar Manifest (DM) milik tenant aktif untuk halaman /manifests beserta agregasi total STT, koli, berat aktual, dan CBM (mendukung filter Tong Sampah / soft delete). */
 export async function getManifests(options?: {
   search?: string;
   status?: string;
   dateFrom?: string;
   dateTo?: string;
+  onlyDeleted?: boolean;
 }) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
   const companyId = auth.activeCompanyId;
 
-  let query = supabase
-    .from('manifest_shipments')
-    .select(`
-      *,
-      shipments:shipments(
-        id,
-        receipt_number,
-        destination_city,
-        goods_description,
-        chargeable_type,
-        borongan_koli,
-        borongan_kg,
-        total_bill,
-        items:shipment_items(id, package_type, actual_kg, volume_cbm)
-      )
-    `)
-    .eq('company_id', companyId)
-    .order('departure_date', { ascending: false });
+  const buildQuery = (useDeletedFilter: boolean) => {
+    let query = supabase
+      .from('manifest_shipments')
+      .select(`
+        *,
+        shipments:shipments(
+          id,
+          receipt_number,
+          destination_city,
+          goods_description,
+          chargeable_type,
+          borongan_koli,
+          borongan_kg,
+          total_bill,
+          deleted_at,
+          items:shipment_items(id, package_type, actual_kg, volume_cbm)
+        )
+      `)
+      .eq('company_id', companyId)
+      .order('departure_date', { ascending: false });
 
-  if (options?.status && options.status !== 'all') {
-    query = query.eq('status', options.status);
+    if (useDeletedFilter) {
+      query = options?.onlyDeleted
+        ? query.not('deleted_at', 'is', null)
+        : query.is('deleted_at', null);
+    }
+
+    if (options?.status && options.status !== 'all') {
+      query = query.eq('status', options.status);
+    }
+
+    if (options?.dateFrom) {
+      query = query.gte('departure_date', options.dateFrom);
+    }
+
+    if (options?.dateTo) {
+      query = query.lte('departure_date', options.dateTo);
+    }
+
+    if (options?.search) {
+      const s = options.search;
+      query = query.or(
+        `manifest_number.ilike.%${s}%,vendor_name.ilike.%${s}%,vessel_name.ilike.%${s}%,destination_city.ilike.%${s}%`
+      );
+    }
+
+    return query;
+  };
+
+  let { data, error } = await buildQuery(true);
+  if (error && error.message?.includes('deleted_at')) {
+    if (options?.onlyDeleted) {
+      return [];
+    }
+    const fallback = await buildQuery(false);
+    data = fallback.data;
+    error = fallback.error;
   }
 
-  if (options?.dateFrom) {
-    query = query.gte('departure_date', options.dateFrom);
-  }
-
-  if (options?.dateTo) {
-    query = query.lte('departure_date', options.dateTo);
-  }
-
-  if (options?.search) {
-    const s = options.search;
-    query = query.or(`manifest_number.ilike.%${s}%,vendor_name.ilike.%${s}%,vessel_name.ilike.%${s}%,destination_city.ilike.%${s}%`);
-  }
-
-  const { data, error } = await query;
   if (error) {
     console.warn('Warning fetching manifests:', formatSupabaseError(error));
     return [];
   }
 
-  // Calculate summary counts per manifest
+  // Calculate summary counts per manifest (excluding soft-deleted STTs)
   return ((data || []) as RawManifestRow[]).map((m) => {
-    const shipments = m.shipments || [];
+    const shipments = (m.shipments || []).filter((s) => !s.deleted_at);
     let totalPackages = 0;
     let totalWeight = 0;
     let totalCbm = 0;
@@ -149,8 +173,10 @@ export async function getManifestById(id: string) {
     id
   );
 
+  const manifestData = data as ManifestShipment;
   return {
-    ...(data as ManifestShipment),
+    ...manifestData,
+    shipments: (manifestData.shipments || []).filter((s) => !s.deleted_at),
     activity_logs: activityLogs,
   };
 }
@@ -609,4 +635,143 @@ export async function getManifestActivityLogs(
 ): Promise<EntityActivityLog[]> {
   const auth = await requireTenantAccess();
   return fetchEntityActivityLogs(auth.activeCompanyId, 'manifest', manifestId);
+}
+
+/* Server Action [DELETE - Soft]: Memindahkan Daftar Muat (DM) ke Tong Sampah (mengisi deleted_at) dan otomatis melepas seluruh STT di dalamnya kembali ke status 'Pending' agar tidak tersangkut. */
+export async function softDeleteManifest(manifestId: string) {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+  const actorName = auth.profile?.full_name || auth.email || 'Admin';
+
+  // 1. Lepas semua STT yang terikat di DM ini supaya bisa dipakai lagi / tidak nyangkut
+  const { data: attached } = await supabase
+    .from('shipments')
+    .select('id, shipment_status')
+    .eq('manifest_id', manifestId)
+    .eq('company_id', companyId);
+
+  const attachedIds = (attached || []).map((s) => s.id);
+  if (attachedIds.length > 0) {
+    await supabase
+      .from('shipments')
+      .update({ manifest_id: null, shipment_status: 'Pending' })
+      .in('id', attachedIds)
+      .eq('company_id', companyId);
+
+    await logShipmentStatusChange({
+      companyId,
+      shipmentIds: attachedIds,
+      previousStatus: 'Muat Kapal',
+      newStatus: 'Pending',
+      userId: auth.userId,
+      userName: actorName,
+      notes: 'Otomatis dilepas karena Daftar Muat (DM) dihapus ke Tong Sampah',
+    });
+  }
+
+  // 2. Soft-delete DM
+  const { error } = await supabase
+    .from('manifest_shipments')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', manifestId)
+    .eq('company_id', companyId);
+
+  if (error) {
+    throw new Error(
+      safeActionErrorMessage(
+        'softDeleteManifest',
+        error,
+        'Gagal memindahkan Daftar Muat ke Tong Sampah. Pastikan migrasi soft-delete DM sudah dijalankan.'
+      )
+    );
+  }
+
+  await logEntityActivity({
+    companyId,
+    entityType: 'manifest',
+    entityId: manifestId,
+    newStatus: 'Dihapus (Tong Sampah)',
+    userId: auth.userId,
+    userName: actorName,
+    notes:
+      attachedIds.length > 0
+        ? `DM dipindahkan ke Tong Sampah • ${attachedIds.length} STT dilepas kembali ke Pending`
+        : 'DM dipindahkan ke Tong Sampah',
+  });
+
+  revalidatePath('/manifests');
+  revalidatePath(`/manifests/${manifestId}`);
+  revalidatePath('/shipments');
+}
+
+/* Server Action [PATCH]: Memulihkan Daftar Muat (DM) dari Tong Sampah (mengosongkan deleted_at). */
+export async function restoreManifest(manifestId: string) {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+  const actorName = auth.profile?.full_name || auth.email || 'Admin';
+
+  const { error } = await supabase
+    .from('manifest_shipments')
+    .update({ deleted_at: null })
+    .eq('id', manifestId)
+    .eq('company_id', companyId);
+
+  if (error) {
+    throw new Error(
+      safeActionErrorMessage(
+        'restoreManifest',
+        error,
+        'Gagal memulihkan Daftar Muat dari Tong Sampah.'
+      )
+    );
+  }
+
+  await logEntityActivity({
+    companyId,
+    entityType: 'manifest',
+    entityId: manifestId,
+    previousStatus: 'Dihapus (Tong Sampah)',
+    newStatus: 'Dipulihkan',
+    userId: auth.userId,
+    userName: actorName,
+    notes: 'DM dipulihkan dari Tong Sampah',
+  });
+
+  revalidatePath('/manifests');
+  revalidatePath(`/manifests/${manifestId}`);
+}
+
+/* Server Action [DELETE - Hard]: Menghapus permanen Daftar Muat (DM) dari database (khusus di Tong Sampah). */
+export async function deleteManifestPermanently(manifestId: string) {
+  const auth = await requireTenantAccess();
+  const supabase = await createClient();
+  const companyId = auth.activeCompanyId;
+
+  // Pastikan tidak ada STT yang masih menunjuk manifest_id ini
+  await supabase
+    .from('shipments')
+    .update({ manifest_id: null, shipment_status: 'Pending' })
+    .eq('manifest_id', manifestId)
+    .eq('company_id', companyId);
+
+  const { error } = await supabase
+    .from('manifest_shipments')
+    .delete()
+    .eq('id', manifestId)
+    .eq('company_id', companyId);
+
+  if (error) {
+    throw new Error(
+      safeActionErrorMessage(
+        'deleteManifestPermanently',
+        error,
+        'Gagal menghapus permanen Daftar Muat.'
+      )
+    );
+  }
+
+  revalidatePath('/manifests');
+  revalidatePath('/shipments');
 }

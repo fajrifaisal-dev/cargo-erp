@@ -45,6 +45,7 @@ export interface ManifestShipment {
   etd?: string | null;
   eta?: string | null;
   created_at: string;
+  deleted_at?: string | null;
   updated_at?: string | null;
   updated_by_name?: string | null;
   // Joins
@@ -78,6 +79,7 @@ export interface Invoice {
   payment_proof_url: string | null;
   notes: string | null;
   created_at: string;
+  deleted_at?: string | null;
   updated_at?: string | null;
   updated_by_name?: string | null;
   // Joins

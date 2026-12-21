@@ -13,13 +13,18 @@ import {
   Pencil,
   Printer,
   RefreshCw,
+  RotateCcw,
   Ship,
+  Trash2,
   CheckCircle2,
   PackageCheck,
   X,
 } from 'lucide-react';
 import {
+  deleteManifestPermanently,
   getManifestActivityLogs,
+  restoreManifest,
+  softDeleteManifest,
   updateManifestStatus,
 } from '@/app/actions/manifests';
 import { EntityActivityLog, ManifestShipment } from '@/types/database';
@@ -31,6 +36,7 @@ interface ManifestRowActionsProps {
   manifestId: string;
   manifestNumber: string;
   currentStatus: ManifestStatus;
+  isDeleted?: boolean;
 }
 
 const MANIFEST_STATUS_OPTIONS: ReadonlyArray<{
@@ -64,6 +70,7 @@ export function ManifestRowActions({
   manifestId,
   manifestNumber,
   currentStatus,
+  isDeleted = false,
 }: ManifestRowActionsProps) {
   const router = useRouter();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -92,6 +99,8 @@ export function ManifestRowActions({
 
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [hardDeleteConfirmOpen, setHardDeleteConfirmOpen] = useState(false);
   const [selectedStatus, setSelectedStatus] =
     useState<ManifestStatus>(currentStatus);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -168,6 +177,94 @@ export function ManifestRowActions({
     });
   };
 
+  const handleSoftDelete = () => {
+    startTransition(async () => {
+      try {
+        await softDeleteManifest(manifestId);
+        setDeleteConfirmOpen(false);
+        router.refresh();
+      } catch (err: unknown) {
+        setDeleteConfirmOpen(false);
+        alert(
+          err instanceof Error
+            ? err.message
+            : 'Gagal menghapus Daftar Muat.'
+        );
+      }
+    });
+  };
+
+  const handleRestore = () => {
+    startTransition(async () => {
+      try {
+        await restoreManifest(manifestId);
+        router.refresh();
+      } catch (err: unknown) {
+        alert(
+          err instanceof Error
+            ? err.message
+            : 'Gagal memulihkan Daftar Muat.'
+        );
+      }
+    });
+  };
+
+  const handleHardDelete = () => {
+    startTransition(async () => {
+      try {
+        await deleteManifestPermanently(manifestId);
+        setHardDeleteConfirmOpen(false);
+        router.refresh();
+      } catch (err: unknown) {
+        setHardDeleteConfirmOpen(false);
+        alert(
+          err instanceof Error
+            ? err.message
+            : 'Gagal menghapus permanen Daftar Muat.'
+        );
+      }
+    });
+  };
+
+  if (isDeleted) {
+    return (
+      <>
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleRestore}
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Pulihkan</span>
+          </button>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => setHardDeleteConfirmOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Hapus Permanen</span>
+          </button>
+        </div>
+
+        <ConfirmModal
+          open={hardDeleteConfirmOpen}
+          title="Hapus Permanen Daftar Muat?"
+          description={`Manifest ${manifestNumber} akan dihapus permanen dari database dan tidak dapat dikembalikan lagi.`}
+          confirmLabel="Ya, Hapus Permanen"
+          cancelLabel="Batal"
+          variant="danger"
+          loading={isPending}
+          onCancel={() => setHardDeleteConfirmOpen(false)}
+          onConfirm={handleHardDelete}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <button
@@ -242,6 +339,20 @@ export function ManifestRowActions({
               <Printer className="w-3.5 h-3.5 text-brand" />
               <span>Cetak Daftar Muat (DM)</span>
             </Link>
+
+            <div className="my-1 border-t border-slate-100" />
+
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setDeleteConfirmOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-semibold text-left"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Hapus ke Tong Sampah</span>
+            </button>
           </div>,
           document.body
         )}
@@ -451,6 +562,18 @@ export function ManifestRowActions({
         loading={isPending}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleConfirmStatus}
+      />
+
+      <ConfirmModal
+        open={deleteConfirmOpen}
+        title="Hapus Daftar Muat ke Tong Sampah?"
+        description={`Manifest ${manifestNumber} akan dipindahkan ke Tong Sampah. Semua STT yang masih terikat di dalamnya akan otomatis dilepas kembali ke status Pending agar tetap bisa dimuat ke DM lain.`}
+        confirmLabel="Ya, Hapus ke Tong Sampah"
+        cancelLabel="Batal"
+        variant="danger"
+        loading={isPending}
+        onCancel={() => setDeleteConfirmOpen(false)}
+        onConfirm={handleSoftDelete}
       />
     </>
   );

@@ -23,7 +23,7 @@ export default async function PrintInvoicePage({
 
   if (!invoice) notFound();
 
-  const shipments = invoice.shipments || [];
+  const shipments = (invoice.shipments || []).filter((s) => !s.deleted_at);
 
   return (
     <div className="bg-white text-black min-h-screen p-6 font-mono text-[11px] leading-tight">
@@ -122,6 +122,7 @@ export default async function PrintInvoicePage({
           <tbody>
             {shipments.map((s, idx) => {
               const isBorongan = s.chargeable_type === 'Borongan';
+              const isVolume = s.chargeable_type === 'Volume';
               const sItems = s.items || [];
               const sKoli = isBorongan
                 ? Number(s.borongan_koli || 0)
@@ -129,6 +130,9 @@ export default async function PrintInvoicePage({
               const sKg = isBorongan
                 ? Number(s.borongan_kg || 0)
                 : sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
+              const sCbm = isBorongan
+                ? 0
+                : sItems.reduce((acc, it) => acc + Number(it.volume_cbm || 0), 0);
 
               return (
                 <tr key={s.id} className="border-b border-black">
@@ -141,7 +145,9 @@ export default async function PrintInvoicePage({
                   </td>
                   <td className="p-1.5 border-r border-black">{s.goods_description}</td>
                   <td className="p-1.5 border-r border-black text-center">{sKoli}</td>
-                  <td className="p-1.5 border-r border-black text-right">{sKg} Kg</td>
+                  <td className="p-1.5 border-r border-black text-right">
+                    {isVolume ? `${sCbm.toFixed(3)} CBM` : `${sKg} Kg`}
+                  </td>
                   <td className="p-1.5 text-right font-bold">{formatRupiah(s.total_bill)}</td>
                 </tr>
               );
