@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
-  formatDateDDMMYYYY,
+  computeNextSequenceCode,
   formatRupiah,
   formatSupabaseError,
   getTenantPrefix,
@@ -342,13 +342,13 @@ async function replaceShipmentItems(
   }
 }
 
-/* Membuat nomor resi STT otomatis unik per tenant dengan format {PREFIX}-{URUT 4 DIGIT}-{DDMMYYYY} dan cek bentrok maksimal 5 kali. */
+/* Membuat nomor resi STT otomatis ringkas & anti-duplikat per tenant dengan format {PREFIX}-{URUT 4 DIGIT} (mis. DST-0001) berbasis max sequence + cek unik di DB. */
 async function generateTenantReceiptNumber(
   companyId: string,
-  bookingDate?: string
+  _bookingDate?: string
 ): Promise<string> {
   const supabase = await createClient();
-  const [{ data: company }, { count }] = await Promise.all([
+  const [{ data: company }, { data: existingRows, count }] = await Promise.all([
     supabase
       .from('companies')
       .select('slug, name')
@@ -356,17 +356,21 @@ async function generateTenantReceiptNumber(
       .single(),
     supabase
       .from('shipments')
-      .select('id', { count: 'exact', head: true })
-      .eq('company_id', companyId),
+      .select('receipt_number', { count: 'exact' })
+      .eq('company_id', companyId)
+      .order('created_at', { ascending: false })
+      .limit(5000),
   ]);
 
   const prefix = getTenantPrefix(company);
-  const datePart = formatDateDDMMYYYY(bookingDate);
-  let seq = (count || 0) + 1;
+  const { nextSeq: startSeq, format } = computeNextSequenceCode(
+    prefix,
+    (existingRows || []).map((r) => r.receipt_number),
+    count || 0
+  );
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const numStr = String(seq + attempt).padStart(4, '0');
-    const candidate = `${prefix}-${numStr}-${datePart}`;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = format(startSeq + attempt);
     const { data: existing } = await supabase
       .from('shipments')
       .select('id')
@@ -379,8 +383,8 @@ async function generateTenantReceiptNumber(
     }
   }
 
-  const fallbackRand = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}-${fallbackRand}-${datePart}`;
+  const fallbackSeq = String(Date.now()).slice(-6);
+  return `${prefix}-${fallbackSeq}`;
 }
 
 /* Server Action [POST]: Menyimpan STT baru dari /shipments/new ke tabel shipments & shipment_items; khusus Mode Pro langsung auto-posting Jurnal Double-Entry (Kas/Piutang vs Pendapatan). */

@@ -66,7 +66,7 @@ export default async function PrintInvoicePage({
                 Kantor Makassar : Jl. Salodong No. 219-A Makassar Hp. 0811 3089 550
               </div>
               <div className="text-[9px]">
-                Email : dst.sby@gmail.com{company?.bank_account ? ` • Rek: ${company.bank_account}` : ''}
+                Email : dst.sby@gmail.com
               </div>
             </div>
           </div>
@@ -97,10 +97,6 @@ export default async function PrintInvoicePage({
             <div>
               <span className="font-bold">STATUS PEMBAYARAN: </span>
               <span className="font-bold">{invoice.status.toUpperCase()}</span>
-            </div>
-            <div>
-              <span className="font-bold">REKENING TRANSFER: </span>
-              <span>{company?.bank_account || '-'}</span>
             </div>
           </div>
         </div>
@@ -165,12 +161,20 @@ export default async function PrintInvoicePage({
 
         {/* Totals & Notes */}
         <div className="grid grid-cols-2 gap-4 border-t border-black pt-3 text-[10px]">
-          <div>
-            <div className="font-bold underline">INSTRUKSI PEMBAYARAN:</div>
-            <div className="mt-1 text-[9px] space-y-1">
-              <div>1. Mohon transfer pembayaran ke rekening resmi di atas.</div>
-              <div>2. Cantumkan Nomor Invoice pada berita transfer bank.</div>
-              <div>3. Catatan: {invoice.notes || 'Pembayaran tepat waktu sangat dihargai.'}</div>
+          <div className="space-y-2">
+            <div>
+              <div className="font-bold underline">REKENING TRANSFER RESMI:</div>
+              <div className="mt-1 text-[9.5px] font-bold whitespace-pre-line leading-relaxed">
+                {company?.bank_account || '-'}
+              </div>
+            </div>
+            <div>
+              <div className="font-bold underline">INSTRUKSI PEMBAYARAN:</div>
+              <div className="mt-1 text-[9px] space-y-0.5">
+                <div>1. Mohon transfer pembayaran ke rekening resmi di atas.</div>
+                <div>2. Cantumkan Nomor Invoice pada berita transfer bank.</div>
+                <div>3. Catatan: {invoice.notes || 'Pembayaran tepat waktu sangat dihargai.'}</div>
+              </div>
             </div>
           </div>
 

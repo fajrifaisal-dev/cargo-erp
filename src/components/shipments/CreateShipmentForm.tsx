@@ -25,7 +25,6 @@ import { CreditLimitCheck } from '@/lib/pro-finance-calc';
 import {
   calculateVolumetricKg,
   calculateCBM,
-  formatDateDDMMYYYY,
   formatRupiah,
 } from '@/lib/utils';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -901,7 +900,7 @@ export function CreateShipmentForm({
               type="text"
               value={receiptNumber}
               onChange={(e) => setReceiptNumber(e.target.value)}
-              placeholder={`Auto: ${tenantPrefix}-0001-${formatDateDDMMYYYY(bookingDate)}`}
+              placeholder={`Auto: ${tenantPrefix}-0001`}
               className={`${inputCls} font-mono`}
             />
           </div>

@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
+  computeNextSequenceCode,
   formatRupiah,
   formatSupabaseError,
   safeActionErrorMessage,
@@ -159,9 +160,34 @@ export async function createInvoice(payload: {
     payload.tax_enabled ? payload.tax_rate ?? 1.1 : 0
   );
 
-  // Auto-generate invoice number: INV-YYYYMMDD-XXXX
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const invoiceNumber = `INV-${dateStr}-${Math.floor(1000 + Math.random() * 9000)}`;
+  // Auto-generate sequential invoice number: INV-0001, INV-0002, ... (anti-duplikat per tenant)
+  const { data: existingInvoices } = await supabase
+    .from('invoices')
+    .select('invoice_number')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+    .limit(5000);
+
+  const { nextSeq: invStartSeq, format: formatInv } = computeNextSequenceCode(
+    'INV',
+    (existingInvoices || []).map((row) => row.invoice_number),
+    0
+  );
+
+  let invoiceNumber = formatInv(invStartSeq);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = formatInv(invStartSeq + attempt);
+    const { data: dup } = await supabase
+      .from('invoices')
+      .select('id')
+      .eq('company_id', companyId)
+      .eq('invoice_number', candidate)
+      .maybeSingle();
+    if (!dup) {
+      invoiceNumber = candidate;
+      break;
+    }
+  }
 
   // 3. Determine payment term if due_date not provided
   let dueDate = payload.due_date;

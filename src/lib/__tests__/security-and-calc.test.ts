@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   calculateCBM,
   calculateVolumetricKg,
+  computeNextSequenceCode,
   formatDateDDMMYYYY,
   getTenantPrefix,
   safeActionErrorMessage,
@@ -75,6 +76,43 @@ describe('Cargo Calculations & Tenant Formatting', () => {
       terbilangRupiah(111_111_000),
       'Seratus Sebelas Juta Seratus Sebelas Ribu Rupiah'
     );
+  });
+
+  it('generates collision-free sequential STT (DST-0001) & Invoice (INV-0001) codes across legacy and deleted rows', () => {
+    // 1. Empty DB starts cleanly at 0001
+    const emptyStt = computeNextSequenceCode('DST', [], 0);
+    assert.equal(emptyStt.format(emptyStt.nextSeq), 'DST-0001');
+
+    // 2. Legacy dated STT format continues cleanly without collision
+    const legacyStt = computeNextSequenceCode(
+      'DST',
+      ['DST-0001-19-12-2026', 'DST-0002-19-12-2026', 'DST-0005-20-12-2026'],
+      3
+    );
+    assert.equal(legacyStt.format(legacyStt.nextSeq), 'DST-0006');
+
+    // 3. Deleted middle row never reuses or collides with highest sequence
+    const afterDelete = computeNextSequenceCode('DST', ['DST-0002'], 1);
+    assert.equal(afterDelete.format(afterDelete.nextSeq), 'DST-0003');
+
+    // 4. Rollover past 9999 cleanly expands to 5 digits
+    const rollover = computeNextSequenceCode('DST', ['DST-9999'], 9999);
+    assert.equal(rollover.format(rollover.nextSeq), 'DST-10000');
+
+    // 5. Invoice ignores legacy 8-digit date format (INV-20261219-4821) and starts/continues sequentially
+    const invFromLegacy = computeNextSequenceCode(
+      'INV',
+      ['INV-20261219-4821', 'INV-20261220-9912'],
+      0
+    );
+    assert.equal(invFromLegacy.format(invFromLegacy.nextSeq), 'INV-0001');
+
+    const invNext = computeNextSequenceCode(
+      'INV',
+      ['INV-20261219-4821', 'INV-0001', 'INV-0002'],
+      0
+    );
+    assert.equal(invNext.format(invNext.nextSeq), 'INV-0003');
   });
 });
 
