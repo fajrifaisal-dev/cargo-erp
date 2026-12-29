@@ -32,6 +32,12 @@ import {
   INDONESIA_CITIES,
   IndonesiaCity,
 } from '@/lib/indonesia-regions';
+import { AiScanSttPanel, AiReviewFieldItem } from '@/components/shipments/AiScanSttPanel';
+import {
+  ExtractedSttData,
+  matchMemberByName,
+  matchRegionCity,
+} from '@/lib/ai/stt-schema';
 
 interface CreateShipmentFormProps {
   members: Member[];
@@ -193,6 +199,183 @@ export function CreateShipmentForm({
   const [autoSaveMembers, setAutoSaveMembers] = useState(true);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftReady, setDraftReady] = useState(isEdit);
+  const [aiReviewFields, setAiReviewFields] = useState<Record<string, boolean>>({});
+
+  const clearAiReview = (field: string) => {
+    setAiReviewFields((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const aiRing = (field: string) =>
+    aiReviewFields[field]
+      ? ' ring-2 ring-amber-400 bg-amber-50/50 border-amber-400'
+      : '';
+
+  const aiBoxRing = (field: string) =>
+    aiReviewFields[field]
+      ? ' rounded-xl ring-2 ring-amber-400 bg-amber-50/40 p-0.5 transition-all'
+      : '';
+
+  const aiBadge = (field: string) =>
+    aiReviewFields[field] ? (
+      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold align-middle">
+        Cek AI
+      </span>
+    ) : null;
+
+  const handleFocusAiField = (fieldKey: string) => {
+    const targetId =
+      fieldKey === 'total_koli' || fieldKey === 'total_weight_kg'
+        ? 'ai-field-koli_section'
+        : `ai-field-${fieldKey}`;
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = el.querySelector<HTMLElement>('input, select, button, textarea');
+      if (focusable) focusable.focus({ preventScroll: true });
+    }
+  };
+
+  const handleApplyAiExtracted = (data: ExtractedSttData) => {
+    let filledCount = 0;
+    const reviewItems: AiReviewFieldItem[] = [];
+    const nextReviewMap: Record<string, boolean> = {};
+    const activeRegions = regions && regions.length > 0 ? regions : INDONESIA_CITIES;
+
+    const markReviewIfNeeded = (key: string, label: string) => {
+      const conf = data.field_confidence?.[key];
+      if (conf === 'medium' || conf === 'low') {
+        nextReviewMap[key] = true;
+        reviewItems.push({ key, label });
+      }
+    };
+
+    if (data.ref_number) {
+      setRefNumber(data.ref_number);
+      filledCount++;
+      markReviewIfNeeded('ref_number', 'No. Referensi / SJ');
+    }
+    if (data.booking_date) {
+      setBookingDate(data.booking_date);
+      setPickupDate(data.booking_date);
+      filledCount++;
+      markReviewIfNeeded('booking_date', 'Tanggal Booking');
+    }
+
+    let matchedMemberName: string | undefined;
+    if (data.sender_name) {
+      setSenderName(data.sender_name);
+      filledCount++;
+      markReviewIfNeeded('sender_name', 'Nama Pengirim');
+
+      const matched = matchMemberByName(data.sender_name, members);
+      if (matched) {
+        setMemberId(matched.id);
+        matchedMemberName = matched.name;
+        if (!data.sender_phone && matched.phone) setSenderPhone(matched.phone);
+        if (!data.sender_address && matched.address) setSenderAddress(matched.address);
+      }
+    }
+    if (data.sender_phone) {
+      setSenderPhone(data.sender_phone);
+      filledCount++;
+    }
+    if (data.sender_address) {
+      setSenderAddress(data.sender_address);
+      filledCount++;
+    }
+
+    if (data.receiver_name) {
+      setReceiverName(data.receiver_name);
+      filledCount++;
+      markReviewIfNeeded('receiver_name', 'Nama Penerima');
+    }
+    if (data.receiver_phone) {
+      setReceiverPhone(data.receiver_phone);
+      filledCount++;
+    }
+    if (data.receiver_address) {
+      setReceiverAddress(data.receiver_address);
+      filledCount++;
+    }
+
+    if (data.origin_city) {
+      const matchedOrigin = matchRegionCity(data.origin_city, activeRegions);
+      setOriginCity(matchedOrigin ? matchedOrigin.city : data.origin_city);
+      filledCount++;
+      markReviewIfNeeded('origin_city', 'Kota Asal');
+    }
+    if (data.destination_city) {
+      const matchedDest = matchRegionCity(data.destination_city, activeRegions);
+      if (matchedDest) {
+        setDestinationCity(matchedDest.city);
+        setDeliveryProvince(matchedDest.province);
+      } else {
+        setDestinationCity(data.destination_city);
+      }
+      filledCount++;
+      markReviewIfNeeded('destination_city', 'Kota Tujuan');
+    }
+
+    if (data.goods_description) {
+      setGoodsDescription(data.goods_description);
+      filledCount++;
+      markReviewIfNeeded('goods_description', 'Deskripsi Barang');
+    }
+    if (data.handling_instructions) {
+      setHandlingInstructions(data.handling_instructions);
+      filledCount++;
+    }
+    if (data.service_type) {
+      setServiceType(data.service_type);
+      filledCount++;
+    }
+    if (data.transport_via) {
+      setTransportVia(data.transport_via);
+      filledCount++;
+    }
+    if (data.payment_type) {
+      setPaymentType(data.payment_type);
+      filledCount++;
+      markReviewIfNeeded('payment_type', 'Jenis Pembayaran');
+    }
+    if (data.has_insurance) {
+      setHasInsurance(data.has_insurance);
+      filledCount++;
+    }
+
+    if (data.items && data.items.length > 0) {
+      setChargeableType('Weight');
+      setItems(data.items);
+      setQuickKoliCount(data.items.length);
+      filledCount++;
+    } else if (
+      data.is_borongan ||
+      (data.total_koli && data.total_koli > 0) ||
+      (data.total_weight_kg && data.total_weight_kg > 0)
+    ) {
+      // Tanpa dimensi P x L x T -> langsung masuk mode "Borongan (Tanpa Dimensi)" dengan Total Koli & Total Berat Aktual
+      setChargeableType('Borongan');
+      setBoronganKoli(data.total_koli && data.total_koli > 0 ? data.total_koli : 1);
+      if (data.total_weight_kg !== null && data.total_weight_kg !== undefined) {
+        setBoronganKg(data.total_weight_kg);
+      }
+      filledCount++;
+      markReviewIfNeeded('total_koli', 'Jumlah Koli');
+      markReviewIfNeeded('total_weight_kg', 'Total Berat (Kg)');
+    }
+
+    setAiReviewFields(nextReviewMap);
+    return {
+      filledCount,
+      reviewFields: reviewItems,
+      matchedMemberName,
+    };
+  };
 
   const draftStorageKey = `cargo_erp_stt_draft_${tenantPrefix.toLowerCase()}`;
 
@@ -885,6 +1068,15 @@ export function CreateShipmentForm({
         </div>
       </div>
 
+      {/* AI Magic STT Panel (Scan Foto Surat Jalan / Paste WA — AI Beta) */}
+      {!isEdit && (
+        <AiScanSttPanel
+          isProPlan={isProPlan}
+          onApplyExtracted={handleApplyAiExtracted}
+          onFocusField={handleFocusAiField}
+        />
+      )}
+
       {/* Section 1 */}
       <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-4 shadow-sm">
         <div className="font-bold text-brand uppercase tracking-wider text-xs pb-2 border-b border-slate-100">
@@ -905,15 +1097,18 @@ export function CreateShipmentForm({
             />
           </div>
 
-          <div>
+          <div id="ai-field-booking_date" className="scroll-mt-24">
             <label className="block text-slate-600 font-semibold mb-1">
-              Tanggal Booking *
+              Tanggal Booking *{aiBadge('booking_date')}
             </label>
             <input
               type="date"
               value={bookingDate}
-              onChange={(e) => setBookingDate(e.target.value)}
-              className={inputCls}
+              onChange={(e) => {
+                setBookingDate(e.target.value);
+                clearAiReview('booking_date');
+              }}
+              className={`${inputCls}${aiRing('booking_date')}`}
               required
             />
           </div>
@@ -931,16 +1126,19 @@ export function CreateShipmentForm({
             />
           </div>
 
-          <div>
+          <div id="ai-field-ref_number" className="scroll-mt-24">
             <label className="block text-slate-600 font-semibold mb-1">
-              REF / No. Surat Jalan
+              REF / No. Surat Jalan{aiBadge('ref_number')}
             </label>
             <input
               type="text"
               value={refNumber}
-              onChange={(e) => setRefNumber(e.target.value)}
+              onChange={(e) => {
+                setRefNumber(e.target.value);
+                clearAiReview('ref_number');
+              }}
               placeholder="Contoh: SJ-2026/04/102"
-              className={`${inputCls} font-mono`}
+              className={`${inputCls} font-mono${aiRing('ref_number')}`}
             />
           </div>
 
@@ -971,18 +1169,23 @@ export function CreateShipmentForm({
               Cari Master Member atau ketik baru
             </span>
           </div>
-          <div>
+          <div id="ai-field-sender_name" className="scroll-mt-24">
             <label className="block text-slate-600 font-semibold mb-1">
-              Pelanggan / Pengirim *
+              Pelanggan / Pengirim *{aiBadge('sender_name')}
             </label>
-            <SearchableSelect
-              options={memberNameOptions}
-              value={senderName}
-              onChange={handleSenderSelect}
-              placeholder="Pilih dari Master Member atau ketik nama baru..."
-              searchPlaceholder="Cari nama member atau ketik nama baru..."
-              allowCustom
-            />
+            <div className={aiBoxRing('sender_name')}>
+              <SearchableSelect
+                options={memberNameOptions}
+                value={senderName}
+                onChange={(val) => {
+                  handleSenderSelect(val);
+                  clearAiReview('sender_name');
+                }}
+                placeholder="Pilih dari Master Member atau ketik nama baru..."
+                searchPlaceholder="Cari nama member atau ketik nama baru..."
+                allowCustom
+              />
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -997,18 +1200,23 @@ export function CreateShipmentForm({
                 className={inputCls}
               />
             </div>
-            <div>
+            <div id="ai-field-origin_city" className="scroll-mt-24">
               <label className="block text-slate-600 font-semibold mb-1">
-                Kota Asal *
+                Kota Asal *{aiBadge('origin_city')}
               </label>
-              <SearchableSelect
-                options={cityOptions}
-                value={originCity}
-                onChange={setOriginCity}
-                placeholder="Pilih Kota Asal"
-                searchPlaceholder="Cari kota/kabupaten asal..."
-                allowCustom
-              />
+              <div className={aiBoxRing('origin_city')}>
+                <SearchableSelect
+                  options={cityOptions}
+                  value={originCity}
+                  onChange={(val) => {
+                    setOriginCity(val);
+                    clearAiReview('origin_city');
+                  }}
+                  placeholder="Pilih Kota Asal"
+                  searchPlaceholder="Cari kota/kabupaten asal..."
+                  allowCustom
+                />
+              </div>
             </div>
           </div>
           <div>
@@ -1040,18 +1248,23 @@ export function CreateShipmentForm({
               <span>Auto-simpan nama baru ke Member</span>
             </label>
           </div>
-          <div>
+          <div id="ai-field-receiver_name" className="scroll-mt-24">
             <label className="block text-slate-600 font-semibold mb-1">
-              Penerima *
+              Penerima *{aiBadge('receiver_name')}
             </label>
-            <SearchableSelect
-              options={memberNameOptions}
-              value={receiverName}
-              onChange={handleReceiverSelect}
-              placeholder="Pilih dari Master Member atau ketik nama baru..."
-              searchPlaceholder="Cari nama member atau ketik nama baru..."
-              allowCustom
-            />
+            <div className={aiBoxRing('receiver_name')}>
+              <SearchableSelect
+                options={memberNameOptions}
+                value={receiverName}
+                onChange={(val) => {
+                  handleReceiverSelect(val);
+                  clearAiReview('receiver_name');
+                }}
+                placeholder="Pilih dari Master Member atau ketik nama baru..."
+                searchPlaceholder="Cari nama member atau ketik nama baru..."
+                allowCustom
+              />
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
@@ -1066,22 +1279,25 @@ export function CreateShipmentForm({
                 className={inputCls}
               />
             </div>
-            <div>
+            <div id="ai-field-destination_city" className="scroll-mt-24">
               <label className="block text-slate-600 font-semibold mb-1">
-                Kota Tujuan *
+                Kota Tujuan *{aiBadge('destination_city')}
               </label>
-              <SearchableSelect
-                options={cityOptions}
-                value={destinationCity}
-                onChange={(nextCity) => {
-                  setDestinationCity(nextCity);
-                  const prov = findRegionProvince(nextCity);
-                  if (prov) setDeliveryProvince(prov);
-                }}
-                placeholder="Pilih Kota Tujuan"
-                searchPlaceholder="Cari kota/kabupaten tujuan..."
-                allowCustom
-              />
+              <div className={aiBoxRing('destination_city')}>
+                <SearchableSelect
+                  options={cityOptions}
+                  value={destinationCity}
+                  onChange={(nextCity) => {
+                    setDestinationCity(nextCity);
+                    clearAiReview('destination_city');
+                    const prov = findRegionProvince(nextCity);
+                    if (prov) setDeliveryProvince(prov);
+                  }}
+                  placeholder="Pilih Kota Tujuan"
+                  searchPlaceholder="Cari kota/kabupaten tujuan..."
+                  allowCustom
+                />
+              </div>
             </div>
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
@@ -1153,16 +1369,19 @@ export function CreateShipmentForm({
             </select>
           </div>
 
-          <div>
+          <div id="ai-field-goods_description" className="scroll-mt-24">
             <label className="block text-slate-600 font-semibold mb-1">
-              Keterangan Isi Barang *
+              Keterangan Isi Barang *{aiBadge('goods_description')}
             </label>
             <input
               type="text"
               value={goodsDescription}
-              onChange={(e) => setGoodsDescription(e.target.value)}
+              onChange={(e) => {
+                setGoodsDescription(e.target.value);
+                clearAiReview('goods_description');
+              }}
               placeholder="Contoh: Sparepart Mesin, Pakaian..."
-              className={inputCls}
+              className={`${inputCls}${aiRing('goods_description')}`}
               required
             />
           </div>
@@ -1185,9 +1404,17 @@ export function CreateShipmentForm({
       {/* Section 5: Multi-Item Koli / Mode Borongan */}
       <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            id="ai-field-koli_section"
+            className={`scroll-mt-24 flex flex-wrap items-center gap-2${
+              aiReviewFields['total_koli'] || aiReviewFields['total_weight_kg']
+                ? ' rounded-xl bg-amber-50 border border-amber-300 px-2.5 py-1.5'
+                : ''
+            }`}
+          >
             <span className="font-bold text-brand uppercase tracking-wider text-xs">
               5. Jumlah Koli &amp; {chargeableType === 'Borongan' ? 'Ringkasan Borongan' : 'Rincian Ukuran Paket'}
+              {aiBadge('total_koli') || aiBadge('total_weight_kg')}
             </span>
             {chargeableType !== 'Borongan' && (
               <span className="text-[11px] text-slate-500 font-mono">
