@@ -142,8 +142,8 @@ export default async function PrintManifestPage({
 
           <div className="space-y-0.5 text-right">
             <div>
-              <span className="font-bold">PELABUHAN ASAL: </span>
-              Tanjung Perak / Kalimas Surabaya
+              <span className="font-bold">PELABUHAN / KOTA ASAL: </span>
+              {shipments[0]?.origin_city || '-'}
             </div>
             <div>
               <span className="font-bold">PELABUHAN TUJUAN: </span>
