@@ -173,6 +173,10 @@ export function ReturnedShipmentsClient({
       setErrorMsg('Pilih nomor STT terlebih dahulu.');
       return;
     }
+    if (!selectedFile) {
+      setErrorMsg('Foto bukti STT Kembali wajib diunggah terlebih dahulu.');
+      return;
+    }
 
     startTransition(async () => {
       try {
@@ -495,7 +499,7 @@ export function ReturnedShipmentsClient({
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                    Foto Bukti STT Kembali (Otomatis Dikompres)
+                    Foto Bukti STT Kembali * (Wajib — Otomatis Dikompres)
                   </label>
                   <input
                     ref={fileInputRef}

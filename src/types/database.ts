@@ -40,16 +40,21 @@ export interface ManifestShipment {
   container_number?: string | null;
   seal_number?: string | null;
   driver_name?: string | null;
+  helper_name?: string | null;
   plate_number?: string | null;
   etd?: string | null;
   eta?: string | null;
   created_at: string;
+  deleted_at?: string | null;
+  updated_at?: string | null;
+  updated_by_name?: string | null;
   // Joins
   shipments_count?: number;
   total_packages?: number;
   total_weight?: number;
   total_cbm?: number;
   shipments?: Shipment[];
+  activity_logs?: EntityActivityLog[];
 }
 
 export interface Invoice {
@@ -74,10 +79,14 @@ export interface Invoice {
   payment_proof_url: string | null;
   notes: string | null;
   created_at: string;
+  deleted_at?: string | null;
+  updated_at?: string | null;
+  updated_by_name?: string | null;
   // Joins
   company?: Company;
   member?: Member;
   shipments?: Shipment[];
+  activity_logs?: EntityActivityLog[];
 }
 
 export interface ShipmentItem {
@@ -119,6 +128,8 @@ export interface Shipment {
 
   goods_description: string;
   handling_instructions: string | null;
+  dm_goods_description?: string | null;
+  dm_notes?: string | null;
 
   chargeable_type: 'Weight' | 'Volume' | 'Flat' | 'Borongan';
   borongan_koli?: number | null;
@@ -128,6 +139,8 @@ export interface Shipment {
   packing_cost: number;
   insurance_cost: number;
   other_cost: number;
+  tax_rate?: number | null;
+  tax_amount?: number | null;
   handling_notes?: string | null;
   stt_notes?: string | null;
   total_bill: number; // Generated
@@ -170,6 +183,19 @@ export interface ShipmentStatusLog {
   created_at: string;
 }
 
+export interface EntityActivityLog {
+  id: string;
+  company_id: string;
+  entity_type: 'manifest' | 'invoice';
+  entity_id: string;
+  previous_status: string | null;
+  new_status: string;
+  changed_by: string | null;
+  changed_by_name: string;
+  notes: string | null;
+  created_at: string;
+}
+
 export interface BlogPost {
   id: string;
   company_id: string;
@@ -178,6 +204,10 @@ export interface BlogPost {
   excerpt: string | null;
   content: string;
   cover_image_url: string | null;
+  category?: string | null;
+  focus_keyword?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
   is_published: boolean;
   published_at: string | null;
   author_name: string;

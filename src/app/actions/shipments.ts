@@ -3,7 +3,8 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
-  formatDateDDMMYYYY,
+  computeNextSequenceCode,
+  formatRupiah,
   formatSupabaseError,
   getTenantPrefix,
   safeActionErrorMessage,
@@ -69,11 +70,13 @@ export interface CreateShipmentPayload {
   packing_cost?: number;
   insurance_cost?: number;
   other_cost?: number;
+  tax_rate?: number;
   handling_notes?: string;
   stt_notes?: string;
 
   payment_type: 'Cash' | 'COD' | 'Invoice';
   payment_status: 'Unpaid' | 'Paid';
+  auto_save_members?: boolean;
 
   items: Array<{
     package_type: string;
@@ -223,12 +226,26 @@ export async function getShipmentById(id: string) {
   };
 }
 
-/* Menyusun objek record bersih untuk insert/update ke tabel shipments dengan sanitasi angka biaya & default status bayar. */
+/* Menyusun objek record bersih untuk insert/update ke tabel shipments dengan sanitasi angka biaya, PPN opsional & default status bayar. */
 function buildShipmentRecord(
   payload: CreateShipmentPayload,
   receiptNumber: string,
-  includePickupDate: boolean
+  includePickupDate: boolean,
+  includeTaxColumns = true
 ) {
+  const shippingCost = sanitizeNonNegative(payload.shipping_cost, 'Ongkir utama');
+  const packingCost = sanitizeNonNegative(payload.packing_cost, 'Biaya packing');
+  const insuranceCost = sanitizeNonNegative(payload.insurance_cost, 'Biaya asuransi');
+  const otherCost = sanitizeNonNegative(payload.other_cost, 'Biaya handling / lain-lain');
+  const rawTaxRate = Number(payload.tax_rate || 0);
+  const safeTaxRate =
+    Number.isFinite(rawTaxRate) && rawTaxRate > 0
+      ? Math.min(100, Number(rawTaxRate.toFixed(2)))
+      : 0;
+  const subtotal = shippingCost + packingCost + insuranceCost + otherCost;
+  const taxAmount =
+    safeTaxRate > 0 ? Math.round((subtotal * safeTaxRate) / 100) : 0;
+
   return {
     member_id: payload.member_id || null,
     receipt_number: receiptNumber,
@@ -265,10 +282,13 @@ function buildShipmentRecord(
         ? sanitizePositiveOrZeroFloat(payload.borongan_kg || 0, 'Berat borongan')
         : 0,
     rate_per_unit: sanitizeNonNegative(payload.rate_per_unit, 'Tarif per unit'),
-    shipping_cost: sanitizeNonNegative(payload.shipping_cost, 'Ongkir utama'),
-    packing_cost: sanitizeNonNegative(payload.packing_cost, 'Biaya packing'),
-    insurance_cost: sanitizeNonNegative(payload.insurance_cost, 'Biaya asuransi'),
-    other_cost: sanitizeNonNegative(payload.other_cost, 'Biaya handling / lain-lain'),
+    shipping_cost: shippingCost,
+    packing_cost: packingCost,
+    insurance_cost: insuranceCost,
+    other_cost: otherCost,
+    ...(includeTaxColumns
+      ? { tax_rate: safeTaxRate, tax_amount: taxAmount }
+      : {}),
     handling_notes: payload.handling_notes?.trim() || null,
     stt_notes: payload.stt_notes?.trim() || null,
 
@@ -322,13 +342,13 @@ async function replaceShipmentItems(
   }
 }
 
-/* Membuat nomor resi STT otomatis unik per tenant dengan format {PREFIX}-{URUT 4 DIGIT}-{DDMMYYYY} dan cek bentrok maksimal 5 kali. */
+/* Membuat nomor resi STT otomatis ringkas & anti-duplikat per tenant dengan format {PREFIX}-{URUT 4 DIGIT} (mis. DST-0001) berbasis max sequence + cek unik di DB. */
 async function generateTenantReceiptNumber(
   companyId: string,
-  bookingDate?: string
+  _bookingDate?: string
 ): Promise<string> {
   const supabase = await createClient();
-  const [{ data: company }, { count }] = await Promise.all([
+  const [{ data: company }, { data: existingRows, count }] = await Promise.all([
     supabase
       .from('companies')
       .select('slug, name')
@@ -336,17 +356,21 @@ async function generateTenantReceiptNumber(
       .single(),
     supabase
       .from('shipments')
-      .select('id', { count: 'exact', head: true })
-      .eq('company_id', companyId),
+      .select('receipt_number', { count: 'exact' })
+      .eq('company_id', companyId)
+      .order('created_at', { ascending: false })
+      .limit(5000),
   ]);
 
   const prefix = getTenantPrefix(company);
-  const datePart = formatDateDDMMYYYY(bookingDate);
-  let seq = (count || 0) + 1;
+  const { nextSeq: startSeq, format } = computeNextSequenceCode(
+    prefix,
+    (existingRows || []).map((r) => r.receipt_number),
+    count || 0
+  );
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const numStr = String(seq + attempt).padStart(4, '0');
-    const candidate = `${prefix}-${numStr}-${datePart}`;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = format(startSeq + attempt);
     const { data: existing } = await supabase
       .from('shipments')
       .select('id')
@@ -359,8 +383,8 @@ async function generateTenantReceiptNumber(
     }
   }
 
-  const fallbackRand = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}-${fallbackRand}-${datePart}`;
+  const fallbackSeq = String(Date.now()).slice(-6);
+  return `${prefix}-${fallbackSeq}`;
 }
 
 /* Server Action [POST]: Menyimpan STT baru dari /shipments/new ke tabel shipments & shipment_items; khusus Mode Pro langsung auto-posting Jurnal Double-Entry (Kas/Piutang vs Pendapatan). */
@@ -391,29 +415,125 @@ export async function createShipment(payload: CreateShipmentPayload) {
         payment_status: payload.payment_type === 'Cash' ? 'Paid' : 'Unpaid',
       };
 
+  // Auto-save Pengirim & Penerima baru ke Master Member di belakang layar (anti-duplikat case-insensitive)
+  let resolvedMemberId = safePayload.member_id || null;
+  if (safePayload.auto_save_members !== false) {
+    try {
+      const normalize = (s?: string | null) =>
+        (s || '').trim().replace(/\s+/g, ' ');
+      const candidates = [
+        {
+          role: 'sender' as const,
+          name: normalize(safePayload.sender_name),
+          phone: normalize(safePayload.sender_phone) || null,
+          address: normalize(safePayload.sender_address) || null,
+        },
+        {
+          role: 'receiver' as const,
+          name: normalize(safePayload.receiver_name),
+          phone: normalize(safePayload.receiver_phone) || null,
+          address: normalize(safePayload.receiver_address) || null,
+        },
+      ].filter((c) => c.name.length >= 2);
+
+      const { data: existingMembers } = await supabase
+        .from('members')
+        .select('id, name')
+        .eq('company_id', companyId)
+        .limit(5000);
+
+      const existingMap = new Map<string, string>();
+      for (const m of existingMembers || []) {
+        existingMap.set(normalize(m.name).toLowerCase(), m.id);
+      }
+
+      let insertedAny = false;
+      for (const cand of candidates) {
+        const key = cand.name.toLowerCase();
+        const foundId = existingMap.get(key);
+        if (foundId) {
+          if (
+            cand.role === 'sender' &&
+            !resolvedMemberId &&
+            safePayload.payment_type === 'Invoice'
+          ) {
+            resolvedMemberId = foundId;
+          }
+          continue;
+        }
+        const { data: created } = await supabase
+          .from('members')
+          .insert({
+            company_id: companyId,
+            name: cand.name,
+            phone: cand.phone,
+            address: cand.address,
+            payment_term_days: 14,
+            credit_limit: 0,
+          })
+          .select('id')
+          .single();
+
+        if (created?.id) {
+          existingMap.set(key, created.id);
+          insertedAny = true;
+          if (
+            cand.role === 'sender' &&
+            !resolvedMemberId &&
+            safePayload.payment_type === 'Invoice'
+          ) {
+            resolvedMemberId = created.id;
+          }
+        }
+      }
+
+      if (insertedAny) {
+        revalidatePath('/members');
+        revalidatePath('/shipments/new');
+      }
+    } catch (memberSyncErr) {
+      console.warn('[createShipment.autoSaveMembers]', memberSyncErr);
+    }
+  }
+
+  const finalPayload: CreateShipmentPayload = {
+    ...safePayload,
+    member_id: resolvedMemberId,
+  };
+
   // Generate tenant-aware receipt number: {PREFIX}-{UNIQUE_NUM}-{DD-MM-YYYY}
   const receiptNumber =
-    safePayload.receipt_number && safePayload.receipt_number.trim() !== ''
-      ? safePayload.receipt_number.trim()
-      : await generateTenantReceiptNumber(companyId, safePayload.booking_date);
+    finalPayload.receipt_number && finalPayload.receipt_number.trim() !== ''
+      ? finalPayload.receipt_number.trim()
+      : await generateTenantReceiptNumber(companyId, finalPayload.booking_date);
 
   let { data: shipment, error: shipmentError } = await supabase
     .from('shipments')
     .insert({
       company_id: companyId,
       shipment_status: 'Pending',
-      ...buildShipmentRecord(safePayload, receiptNumber, true),
+      ...buildShipmentRecord(finalPayload, receiptNumber, true),
     })
     .select()
     .single();
 
-  if (shipmentError && shipmentError.message?.includes('pickup_date')) {
+  if (
+    shipmentError &&
+    (shipmentError.message?.includes('pickup_date') ||
+      shipmentError.message?.includes('tax_rate') ||
+      shipmentError.message?.includes('tax_amount'))
+  ) {
     const retry = await supabase
       .from('shipments')
       .insert({
         company_id: companyId,
         shipment_status: 'Pending',
-        ...buildShipmentRecord(safePayload, receiptNumber, false),
+        ...buildShipmentRecord(
+          finalPayload,
+          receiptNumber,
+          !shipmentError.message?.includes('pickup_date'),
+          false
+        ),
       })
       .select()
       .single();
@@ -524,7 +644,9 @@ export async function updateShipment(
 
   const { data: existingShipment } = await supabase
     .from('shipments')
-    .select('id, payment_status')
+    .select(
+      'id, shipment_status, payment_status, payment_type, receiver_name, destination_city, chargeable_type, total_bill, goods_description, borongan_koli, items:shipment_items(id)'
+    )
     .eq('id', id)
     .eq('company_id', companyId)
     .single();
@@ -566,10 +688,22 @@ export async function updateShipment(
     .select()
     .single();
 
-  if (shipmentError && shipmentError.message?.includes('pickup_date')) {
+  if (
+    shipmentError &&
+    (shipmentError.message?.includes('pickup_date') ||
+      shipmentError.message?.includes('tax_rate') ||
+      shipmentError.message?.includes('tax_amount'))
+  ) {
     const retry = await supabase
       .from('shipments')
-      .update(buildShipmentRecord(safePayload, receiptNumber, false))
+      .update(
+        buildShipmentRecord(
+          safePayload,
+          receiptNumber,
+          !shipmentError.message?.includes('pickup_date'),
+          false
+        )
+      )
       .eq('id', id)
       .eq('company_id', companyId)
       .select()
@@ -593,6 +727,52 @@ export async function updateShipment(
     safePayload.chargeable_type === 'Borongan' ? [] : safePayload.items,
     true
   );
+
+  // Bangun ringkasan diff perubahan untuk Audit Log
+  const changes: string[] = [];
+  if (existingShipment.chargeable_type !== shipment.chargeable_type) {
+    changes.push(`Mode: ${existingShipment.chargeable_type} → ${shipment.chargeable_type}`);
+  }
+  const prevTotal = Number(existingShipment.total_bill || 0);
+  const nextTotal = Number(shipment.total_bill || 0);
+  if (prevTotal !== nextTotal) {
+    changes.push(`Total: ${formatRupiah(prevTotal)} → ${formatRupiah(nextTotal)}`);
+  }
+  const prevKoli =
+    existingShipment.chargeable_type === 'Borongan'
+      ? Number(existingShipment.borongan_koli || 0)
+      : Array.isArray(existingShipment.items)
+      ? existingShipment.items.length
+      : 0;
+  const nextKoli =
+    safePayload.chargeable_type === 'Borongan'
+      ? Number(safePayload.borongan_koli || 0)
+      : (safePayload.items || []).length;
+  if (prevKoli !== nextKoli) {
+    changes.push(`Koli: ${prevKoli} → ${nextKoli}`);
+  }
+  if ((existingShipment.destination_city || '') !== (shipment.destination_city || '')) {
+    changes.push(`Tujuan: ${existingShipment.destination_city || '-'} → ${shipment.destination_city || '-'}`);
+  }
+  if ((existingShipment.receiver_name || '') !== (shipment.receiver_name || '')) {
+    changes.push(`Penerima: ${existingShipment.receiver_name || '-'} → ${shipment.receiver_name || '-'}`);
+  }
+  if ((existingShipment.goods_description || '') !== (shipment.goods_description || '')) {
+    changes.push(`Barang: ${existingShipment.goods_description || '-'} → ${shipment.goods_description || '-'}`);
+  }
+  if (existingShipment.payment_status !== shipment.payment_status) {
+    changes.push(`Bayar: ${existingShipment.payment_status} → ${shipment.payment_status}`);
+  }
+
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [id],
+    previousStatus: existingShipment.shipment_status || null,
+    newStatus: 'Data STT Diedit',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: changes.length > 0 ? changes.join(' • ') : 'Detail data STT diperbarui',
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -670,6 +850,13 @@ export async function updateShipmentPaymentStatus(
   const auth = await requireInvoiceManager();
   const supabase = await createClient();
 
+  const { data: prevPay } = await supabase
+    .from('shipments')
+    .select('payment_status')
+    .eq('id', id)
+    .eq('company_id', auth.activeCompanyId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from('shipments')
     .update({ payment_status: status })
@@ -686,6 +873,18 @@ export async function updateShipmentPaymentStatus(
     );
   }
 
+  await logShipmentStatusChange({
+    companyId: auth.activeCompanyId,
+    shipmentIds: [id],
+    previousStatus: prevPay?.payment_status
+      ? `Pembayaran: ${prevPay.payment_status}`
+      : null,
+    newStatus: `Pembayaran: ${status}`,
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: `Status pembayaran diubah menjadi ${status}`,
+  });
+
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
 }
@@ -695,6 +894,13 @@ export async function softDeleteShipment(id: string) {
   const auth = await requireTenantAccess();
   const supabase = await createClient();
   const companyId = auth.activeCompanyId;
+
+  const { data: prevSoft } = await supabase
+    .from('shipments')
+    .select('shipment_status')
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .maybeSingle();
 
   const { error } = await supabase
     .from('shipments')
@@ -711,6 +917,16 @@ export async function softDeleteShipment(id: string) {
       )
     );
   }
+
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [id],
+    previousStatus: prevSoft?.shipment_status || null,
+    newStatus: 'Dihapus (Tong Sampah)',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Resi dipindahkan ke Tong Sampah',
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -738,6 +954,16 @@ export async function restoreShipment(id: string) {
       )
     );
   }
+
+  await logShipmentStatusChange({
+    companyId,
+    shipmentIds: [id],
+    previousStatus: 'Dihapus (Tong Sampah)',
+    newStatus: 'Dipulihkan dari Tong Sampah',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Resi diaktifkan kembali dari Tong Sampah',
+  });
 
   revalidatePath('/shipments');
   revalidatePath(`/shipments/${id}`);
@@ -840,6 +1066,9 @@ export async function recordShipmentReturn(payload: {
 
   if (!payload.shipment_id || !payload.stt_return_date) {
     return { ok: false, error: 'Pilih STT dan isi Tanggal Kembali wajib diisi.' };
+  }
+  if (!payload.stt_return_photo_url || !payload.stt_return_photo_url.trim()) {
+    return { ok: false, error: 'Foto bukti STT Kembali wajib diunggah.' };
   }
 
   const { data: existing } = await supabase

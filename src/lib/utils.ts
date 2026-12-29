@@ -144,6 +144,37 @@ export function formatDateDDMMYYYY(dateStr?: string | null): string {
   return `${dd}-${mm}-${yyyy}`;
 }
 
+/* Menghitung nomor urut berikutnya (mis. DST-0001, INV-0001) berbasis max sequence yang ada, aman terhadap format lama & penghapusan data di tengah. */
+export function computeNextSequenceCode(
+  prefix: string,
+  existingCodes: ReadonlyArray<string | null | undefined>,
+  fallbackCount = 0,
+  minDigits = 4
+): { nextSeq: number; format: (seq: number) => string } {
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const seqPattern = new RegExp(`^${escaped}-(\\d+)(?:-|$)`, "i");
+
+  let maxSeq = 0;
+  for (const rawCode of existingCodes) {
+    const match = (rawCode || "").trim().match(seqPattern);
+    if (!match) continue;
+    const digits = match[1];
+    // Abaikan format tanggal 8-digit lama seperti INV-20261219-4821 agar tidak melompat ke 20261220
+    if (digits.length === 8 && /^20\d{6}$/.test(digits)) continue;
+    const parsed = parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > maxSeq) {
+      maxSeq = parsed;
+    }
+  }
+
+  const nextSeq = Math.max(maxSeq, Math.max(0, fallbackCount)) + 1;
+  return {
+    nextSeq,
+    format: (seq: number) =>
+      `${prefix.toUpperCase()}-${String(seq).padStart(minDigits, "0")}`,
+  };
+}
+
 const TERBILANG_WORDS = [
   "",
   "Satu",

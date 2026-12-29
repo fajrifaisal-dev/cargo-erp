@@ -19,6 +19,8 @@ import {
   PackageCheck,
   Clock,
   Loader2,
+  Upload,
+  ExternalLink,
   X,
 } from 'lucide-react';
 import {
@@ -94,7 +96,37 @@ export function ShipmentRowActions({
   // Modal Konfirmasi Hapus
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
+  const [uploadingPod, setUploadingPod] = useState(false);
+  const podFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [isPending, startTransition] = useTransition();
+
+  const handlePodPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setStatusError(null);
+    setUploadingPod(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(`/api/shipments/${shipmentId}/pod-photo`, {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || 'Gagal mengunggah foto bukti POD.');
+      }
+      setPhotoUrl(json.photoUrl);
+    } catch (err: unknown) {
+      setStatusError(
+        err instanceof Error ? err.message : 'Gagal mengunggah foto bukti POD.'
+      );
+    } finally {
+      setUploadingPod(false);
+      if (podFileInputRef.current) podFileInputRef.current.value = '';
+    }
+  };
 
   useEffect(() => {
     setSelectedStatus(currentStatus);
@@ -388,15 +420,66 @@ export function ShipmentRowActions({
                     </div>
                     <div>
                       <label className="block text-slate-600 font-semibold mb-1">
-                        URL Foto POD / Tanda Terima (Opsional)
+                        Upload Foto POD / Tanda Terima (Opsional · JPG/PNG/WEBP/PDF)
                       </label>
                       <input
-                        type="url"
-                        value={photoUrl}
-                        onChange={(e) => setPhotoUrl(e.target.value)}
-                        placeholder="https://..."
-                        className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-gray-900 font-mono"
+                        ref={podFileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={handlePodPhotoUpload}
+                        className="hidden"
                       />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={uploadingPod}
+                          onClick={() => podFileInputRef.current?.click()}
+                          className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {uploadingPod ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {uploadingPod
+                              ? 'Mengunggah...'
+                              : photoUrl
+                              ? 'Ganti Foto POD'
+                              : 'Pilih Foto POD'}
+                          </span>
+                        </button>
+                        {photoUrl && (
+                          <>
+                            <a
+                              href={photoUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="h-9 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs inline-flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>Lihat Foto</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => setPhotoUrl('')}
+                              className="text-[11px] font-semibold text-rose-600 hover:underline px-1"
+                            >
+                              Hapus
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {photoUrl && !photoUrl.toLowerCase().includes('.pdf') && (
+                        <div className="mt-2 rounded-xl overflow-hidden border border-slate-200 bg-white max-h-32">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={photoUrl}
+                            alt="Preview Foto POD"
+                            className="w-full h-32 object-cover"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -413,7 +496,7 @@ export function ShipmentRowActions({
                 <button
                   type="button"
                   onClick={() => setConfirmStatusOpen(true)}
-                  disabled={isPending}
+                  disabled={isPending || uploadingPod}
                   className="px-4 h-9 rounded-xl bg-brand font-bold text-xs disabled:opacity-50"
                 >
                   Lanjut Konfirmasi
@@ -453,7 +536,7 @@ export function ShipmentRowActions({
                 <div>
                   <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                     <History className="w-4 h-4 text-indigo-600" />
-                    Riwayat Update Status STT
+                    Riwayat Aktivitas & Status STT
                   </h3>
                   <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                     #{receiptNumber} • Status saat ini: <strong>{currentStatus}</strong>
@@ -480,49 +563,63 @@ export function ShipmentRowActions({
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {logs.map((log) => (
-                      <div
-                        key={log.id}
-                        className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 font-bold text-gray-900">
-                            {log.previous_status && (
-                              <>
-                                <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-700 text-[10px]">
-                                  {log.previous_status}
-                                </span>
-                                <span className="text-slate-400">→</span>
-                              </>
-                            )}
-                            <span className="px-2 py-0.5 rounded-lg bg-brand-soft text-brand text-[10px]">
-                              {log.new_status}
+                    {logs.map((log) => {
+                      const badgeClass =
+                        log.new_status === 'Data STT Diedit'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : log.new_status.startsWith('Pembayaran:')
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : log.new_status.includes('Dihapus') ||
+                            log.new_status.includes('Dibatalkan')
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : log.new_status.includes('Dipulihkan')
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                          : 'bg-brand-soft text-brand';
+
+                      return (
+                        <div
+                          key={log.id}
+                          className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 font-bold text-gray-900">
+                              {log.previous_status && (
+                                <>
+                                  <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-700 text-[10px]">
+                                    {log.previous_status}
+                                  </span>
+                                  <span className="text-slate-400">→</span>
+                                </>
+                              )}
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] ${badgeClass}`}>
+                                {log.new_status}
+                              </span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 tabular-nums">
+                              <Clock className="w-3 h-3" />
+                              {new Intl.DateTimeFormat('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              }).format(new Date(log.created_at))}
                             </span>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 tabular-nums">
-                            <Clock className="w-3 h-3" />
-                            {new Intl.DateTimeFormat('id-ID', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            }).format(new Date(log.created_at))}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-600">
-                          Oleh:{' '}
-                          <span className="font-bold text-gray-800">
-                            {log.changed_by_name}
-                          </span>
-                        </div>
-                        {log.notes && (
-                          <div className="text-[11px] text-slate-500 italic">
-                            &ldquo;{log.notes}&rdquo;
+                          <div className="text-[11px] text-slate-600">
+                            Oleh:{' '}
+                            <span className="font-bold text-gray-800">
+                              {log.changed_by_name}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          {log.notes && (
+                            <div className="text-[11px] text-slate-500 italic">
+                              &ldquo;{log.notes}&rdquo;
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

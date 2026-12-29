@@ -2,14 +2,23 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { formatSupabaseError, safeActionErrorMessage } from '@/lib/utils';
+import {
+  computeNextSequenceCode,
+  formatRupiah,
+  formatSupabaseError,
+  safeActionErrorMessage,
+} from '@/lib/utils';
 import { requireInvoiceManager, requireTenantAccess } from '@/lib/auth';
 import {
   computeValidatedInvoiceTotal,
   sanitizeNonNegativeAmount,
 } from '@/lib/security-rules';
 import { getCompanyMappingLookup, insertIdempotentJournal } from './pro-accounting';
-import { Invoice } from '@/types/database';
+import {
+  fetchEntityActivityLogs,
+  logEntityActivity,
+} from '@/lib/entity-audit';
+import { EntityActivityLog, Invoice } from '@/types/database';
 
 /* Server Action [GET]: Mengambil daftar Invoice penagihan milik tenant aktif (relasi member & shipments) dengan filter status, tanggal, dan nomor faktur untuk /invoices. */
 export async function getInvoices(options?: {
@@ -81,7 +90,17 @@ export async function getInvoiceById(id: string) {
     console.warn('Warning fetching invoice by id:', formatSupabaseError(error));
     return null;
   }
-  return data as Invoice;
+
+  const activityLogs = await fetchEntityActivityLogs(
+    auth.activeCompanyId,
+    'invoice',
+    id
+  );
+
+  return {
+    ...(data as Invoice),
+    activity_logs: activityLogs,
+  };
 }
 
 /* Server Action [POST]: Membuat faktur penagihan baru (khusus Finance/Admin) dengan memvalidasi kepemilikan STT, menghitung subtotal/diskon/due_date TOP, dan mengikat STT ke invoice_id. */
@@ -141,9 +160,34 @@ export async function createInvoice(payload: {
     payload.tax_enabled ? payload.tax_rate ?? 1.1 : 0
   );
 
-  // Auto-generate invoice number: INV-YYYYMMDD-XXXX
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const invoiceNumber = `INV-${dateStr}-${Math.floor(1000 + Math.random() * 9000)}`;
+  // Auto-generate sequential invoice number: INV-0001, INV-0002, ... (anti-duplikat per tenant)
+  const { data: existingInvoices } = await supabase
+    .from('invoices')
+    .select('invoice_number')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+    .limit(5000);
+
+  const { nextSeq: invStartSeq, format: formatInv } = computeNextSequenceCode(
+    'INV',
+    (existingInvoices || []).map((row) => row.invoice_number),
+    0
+  );
+
+  let invoiceNumber = formatInv(invStartSeq);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = formatInv(invStartSeq + attempt);
+    const { data: dup } = await supabase
+      .from('invoices')
+      .select('id')
+      .eq('company_id', companyId)
+      .eq('invoice_number', candidate)
+      .maybeSingle();
+    if (!dup) {
+      invoiceNumber = candidate;
+      break;
+    }
+  }
 
   // 3. Determine payment term if due_date not provided
   let dueDate = payload.due_date;
@@ -193,6 +237,16 @@ export async function createInvoice(payload: {
     .in('id', uniqueIds)
     .eq('company_id', companyId);
 
+  await logEntityActivity({
+    companyId,
+    entityType: 'invoice',
+    entityId: invoice.id,
+    newStatus: 'Invoice Dibuat',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: `${uniqueIds.length} STT • Total ${formatRupiah(total)} • Jatuh Tempo ${dueDate}`,
+  });
+
   revalidatePath('/invoices');
   revalidatePath('/shipments');
   return invoice;
@@ -211,7 +265,7 @@ export async function updateInvoicePayment(payload: {
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('invoice_number, total_amount, paid_amount')
+    .select('invoice_number, status, total_amount, paid_amount')
     .eq('id', payload.invoiceId)
     .eq('company_id', auth.activeCompanyId)
     .single();
@@ -297,6 +351,17 @@ export async function updateInvoicePayment(payload: {
     }
   }
 
+  await logEntityActivity({
+    companyId: auth.activeCompanyId,
+    entityType: 'invoice',
+    entityId: payload.invoiceId,
+    previousStatus: invoice.status ? `Pembayaran: ${invoice.status}` : null,
+    newStatus: `Pembayaran: ${status}`,
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: `Terbayar ${formatRupiah(newPaidAmount)} dari ${formatRupiah(Number(invoice.total_amount || 0))}${payload.payment_proof_url ? ' (dengan bukti bayar)' : ''}`,
+  });
+
   revalidatePath(`/invoices/${payload.invoiceId}`);
   revalidatePath('/invoices');
   revalidatePath('/shipments');
@@ -326,7 +391,9 @@ export async function updateInvoice(
   // 1. Cek invoice & pastikan belum terkunci (masih Unpaid, paid_amount = 0, & tidak dikunci manual)
   const { data: existing, error: invErr } = await supabase
     .from('invoices')
-    .select('id, member_id, status, paid_amount, due_date, is_locked')
+    .select(
+      'id, member_id, status, paid_amount, due_date, is_locked, total_amount, discount_amount, tax_enabled, tax_rate, shipments:shipments(id)'
+    )
     .eq('id', invoiceId)
     .eq('company_id', companyId)
     .single();
@@ -415,6 +482,39 @@ export async function updateInvoice(
     .in('id', uniqueIds)
     .eq('company_id', companyId);
 
+  const changes: string[] = [];
+  const prevTotal = Number(existing.total_amount || 0);
+  if (prevTotal !== total) {
+    changes.push(`Total: ${formatRupiah(prevTotal)} → ${formatRupiah(total)}`);
+  }
+  const prevCount = Array.isArray(existing.shipments) ? existing.shipments.length : 0;
+  if (prevCount !== uniqueIds.length) {
+    changes.push(`Jumlah STT: ${prevCount} → ${uniqueIds.length}`);
+  }
+  if (Number(existing.discount_amount || 0) !== discount) {
+    changes.push(
+      `Diskon: ${formatRupiah(Number(existing.discount_amount || 0))} → ${formatRupiah(discount)}`
+    );
+  }
+  const nextTaxEnabled = Boolean(payload.tax_enabled && taxAmount > 0);
+  if (Boolean(existing.tax_enabled) !== nextTaxEnabled || Number(existing.tax_rate || 0) !== taxRate) {
+    changes.push(`PPN: ${nextTaxEnabled ? `${taxRate}%` : 'Non-PPN'}`);
+  }
+  if (payload.due_date && payload.due_date !== existing.due_date) {
+    changes.push(`Jatuh Tempo: ${existing.due_date || '-'} → ${payload.due_date}`);
+  }
+
+  await logEntityActivity({
+    companyId,
+    entityType: 'invoice',
+    entityId: invoiceId,
+    previousStatus: existing.status,
+    newStatus: 'Invoice Diedit',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: changes.length > 0 ? changes.join(' • ') : 'Detail invoice diperbarui',
+  });
+
   revalidatePath('/invoices');
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath('/shipments');
@@ -472,6 +572,17 @@ export async function cancelInvoice(invoiceId: string) {
     );
   }
 
+  await logEntityActivity({
+    companyId,
+    entityType: 'invoice',
+    entityId: invoiceId,
+    previousStatus: existing.status,
+    newStatus: 'Invoice Dibatalkan',
+    userId: auth.userId,
+    userName: auth.profile?.full_name || auth.email || 'Admin',
+    notes: 'Invoice dibatalkan dan seluruh STT di dalamnya dilepas kembali',
+  });
+
   revalidatePath('/invoices');
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath('/shipments');
@@ -527,6 +638,27 @@ export async function toggleInvoiceLock(invoiceId: string, lock: boolean) {
     );
   }
 
+  await logEntityActivity({
+    companyId,
+    entityType: 'invoice',
+    entityId: invoiceId,
+    previousStatus: lock ? 'Terbuka' : 'Terkunci',
+    newStatus: lock ? 'Invoice Dikunci' : 'Kunci Invoice Dibuka',
+    userId: auth.userId,
+    userName,
+    notes: lock
+      ? 'Invoice dikunci manual agar tidak dapat diubah/dibatalkan'
+      : 'Kunci manual dibuka kembali oleh Direktur/Master Admin',
+  });
+
   revalidatePath('/invoices');
   revalidatePath(`/invoices/${invoiceId}`);
+}
+
+/* Server Action [GET]: Mengambil riwayat aktivitas Invoice untuk modal Riwayat di tabel /invoices. */
+export async function getInvoiceActivityLogs(
+  invoiceId: string
+): Promise<EntityActivityLog[]> {
+  const auth = await requireTenantAccess();
+  return fetchEntityActivityLogs(auth.activeCompanyId, 'invoice', invoiceId);
 }

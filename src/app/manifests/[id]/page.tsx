@@ -4,6 +4,7 @@ import {
   Printer,
   ArrowLeft,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import {
   getManifestById,
@@ -41,6 +42,17 @@ export default async function ManifestDetailPage({
   );
 
   const assignedShipments = manifest.shipments || [];
+  const activityLogs = manifest.activity_logs || [];
+  const lastUpdatedLabel =
+    manifest.updated_by_name && manifest.updated_at
+      ? ` • Diubah oleh ${manifest.updated_by_name} (${new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(manifest.updated_at))})`
+      : '';
 
   let totalKoli = 0;
   let totalWeight = 0;
@@ -66,7 +78,7 @@ export default async function ManifestDetailPage({
     <div>
       <ControlPanel
         title={`Manifest ${manifest.manifest_number}`}
-        subtitle={`${manifest.vendor_name} (${manifest.vessel_name || 'Tanpa Kapal'}) • Tujuan ${manifest.destination_city}`}
+        subtitle={`${manifest.vendor_name} (${manifest.vessel_name || 'Tanpa Kapal'}) • Tujuan ${manifest.destination_city}${lastUpdatedLabel}`}
         badge={manifest.status}
         actions={
           <>
@@ -76,6 +88,14 @@ export default async function ManifestDetailPage({
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kembali</span>
+            </Link>
+
+            <Link
+              href={`/manifests/${manifest.id}/edit`}
+              className="flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-white hover:bg-slate-50 text-gray-800 border border-slate-200 text-xs font-semibold shadow-sm"
+            >
+              <Pencil className="w-3.5 h-3.5 text-brand" />
+              <span>Edit DM</span>
             </Link>
 
             <AssignShipmentsModal
@@ -134,6 +154,35 @@ export default async function ManifestDetailPage({
             </div>
           </div>
         </div>
+
+        {(manifest.plate_number || manifest.driver_name || manifest.helper_name) && (
+          <div className="bg-white border border-slate-200 rounded-3xl px-5 py-3.5 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Nomor Polisi (Nopol)
+              </div>
+              <div className="text-sm font-bold font-mono text-gray-900 mt-0.5">
+                {manifest.plate_number || '-'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Supir
+              </div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">
+                {manifest.driver_name || '-'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Kenek
+              </div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">
+                {manifest.helper_name || '-'}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Status Bar */}
         <div className="bg-white border border-slate-200 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
@@ -216,7 +265,8 @@ export default async function ManifestDetailPage({
                     <th className="py-2.5 px-4">No. STT</th>
                     <th className="py-2.5 px-3">Pengirim</th>
                     <th className="py-2.5 px-3">Penerima</th>
-                    <th className="py-2.5 px-3">Muatan</th>
+                    <th className="py-2.5 px-3">Jenis Barang</th>
+                    <th className="py-2.5 px-3">Keterangan</th>
                     <th className="py-2.5 px-3">Koli / Kg</th>
                     <th className="py-2.5 px-3">Tagihan</th>
                     <th className="py-2.5 px-4 text-right">Keluarkan</th>
@@ -242,7 +292,12 @@ export default async function ManifestDetailPage({
                         </td>
                         <td className="py-2.5 px-3 text-gray-900 font-semibold">{s.sender_name}</td>
                         <td className="py-2.5 px-3 text-gray-900">{s.receiver_name}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{s.goods_description}</td>
+                        <td className="py-2.5 px-3 text-slate-600">
+                          {s.dm_goods_description || s.goods_description}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 font-semibold">
+                          {s.dm_notes || '-'}
+                        </td>
                         <td className="py-2.5 px-3 text-slate-600 tabular-nums">
                           {sKoli} Koli • {sKg} Kg
                         </td>
@@ -270,6 +325,76 @@ export default async function ManifestDetailPage({
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+        </div>
+
+        {/* Audit Log Aktivitas Manifest */}
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <span className="font-bold text-gray-900 uppercase tracking-wider text-xs">
+              Riwayat Aktivitas Manifest (Audit Log)
+            </span>
+            <span className="text-[11px] text-slate-500">
+              {activityLogs.length} catatan aktivitas
+            </span>
+          </div>
+          {activityLogs.length === 0 ? (
+            <div className="text-slate-400 italic text-xs">
+              Belum ada riwayat aktivitas tercatat untuk manifest ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {activityLogs.map((log) => {
+                const badgeClass =
+                  log.new_status === 'STT Dicabut'
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : log.new_status === 'STT Dimuat'
+                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                    : log.new_status === 'Completed' || log.new_status === 'Arrived'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+
+                return (
+                  <div
+                    key={log.id}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {log.previous_status && (
+                          <>
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                              {log.previous_status}
+                            </span>
+                            <span className="text-slate-400">→</span>
+                          </>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}`}
+                        >
+                          {log.new_status}
+                        </span>
+                        <span className="text-slate-600">
+                          oleh <strong className="text-gray-900">{log.changed_by_name}</strong>
+                        </span>
+                      </div>
+                      {log.notes && (
+                        <div className="text-[11px] text-slate-500">{log.notes}</div>
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {new Intl.DateTimeFormat('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }).format(new Date(log.created_at))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

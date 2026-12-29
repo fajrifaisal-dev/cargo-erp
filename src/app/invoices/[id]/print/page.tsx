@@ -23,7 +23,7 @@ export default async function PrintInvoicePage({
 
   if (!invoice) notFound();
 
-  const shipments = invoice.shipments || [];
+  const shipments = (invoice.shipments || []).filter((s) => !s.deleted_at);
 
   return (
     <div className="bg-white text-black min-h-screen p-6 font-mono text-[11px] leading-tight">
@@ -49,19 +49,19 @@ export default async function PrintInvoicePage({
               <img
                 src={company.logo_url}
                 alt={company.name}
-                className="w-12 h-12 object-contain border border-black/20 p-0.5 flex-shrink-0"
+                className="w-16 h-16 object-contain border border-black/20 p-0.5 flex-shrink-0"
               />
             )}
-            <div>
-              <div className="text-base font-black uppercase">
-                {company?.name || 'EKSPEDISI CARGO'}
+            <div className="space-y-0.5">
+              <div className="text-base font-black uppercase leading-tight">
+                {company?.name || 'CARGO ERP'}
               </div>
-              <div className="text-[10px]">
-                {company?.address || '-'}
-              </div>
-              <div className="text-[10px]">
-                Telp: {company?.phone || '-'} • Rek: {company?.bank_account || '-'}
-              </div>
+              {company?.address && (
+                <div className="text-[9px] whitespace-pre-line">{company.address}</div>
+              )}
+              {company?.phone && (
+                <div className="text-[9px]">Telp / Hotline : {company.phone}</div>
+              )}
             </div>
           </div>
 
@@ -92,10 +92,6 @@ export default async function PrintInvoicePage({
               <span className="font-bold">STATUS PEMBAYARAN: </span>
               <span className="font-bold">{invoice.status.toUpperCase()}</span>
             </div>
-            <div>
-              <span className="font-bold">REKENING TRANSFER: </span>
-              <span>{company?.bank_account || '-'}</span>
-            </div>
           </div>
         </div>
 
@@ -116,6 +112,7 @@ export default async function PrintInvoicePage({
           <tbody>
             {shipments.map((s, idx) => {
               const isBorongan = s.chargeable_type === 'Borongan';
+              const isVolume = s.chargeable_type === 'Volume';
               const sItems = s.items || [];
               const sKoli = isBorongan
                 ? Number(s.borongan_koli || 0)
@@ -123,6 +120,9 @@ export default async function PrintInvoicePage({
               const sKg = isBorongan
                 ? Number(s.borongan_kg || 0)
                 : sItems.reduce((acc, it) => acc + Number(it.actual_kg || 0), 0);
+              const sCbm = isBorongan
+                ? 0
+                : sItems.reduce((acc, it) => acc + Number(it.volume_cbm || 0), 0);
 
               return (
                 <tr key={s.id} className="border-b border-black">
@@ -135,7 +135,9 @@ export default async function PrintInvoicePage({
                   </td>
                   <td className="p-1.5 border-r border-black">{s.goods_description}</td>
                   <td className="p-1.5 border-r border-black text-center">{sKoli}</td>
-                  <td className="p-1.5 border-r border-black text-right">{sKg} Kg</td>
+                  <td className="p-1.5 border-r border-black text-right">
+                    {isVolume ? `${sCbm.toFixed(3)} CBM` : `${sKg} Kg`}
+                  </td>
                   <td className="p-1.5 text-right font-bold">{formatRupiah(s.total_bill)}</td>
                 </tr>
               );
@@ -153,12 +155,20 @@ export default async function PrintInvoicePage({
 
         {/* Totals & Notes */}
         <div className="grid grid-cols-2 gap-4 border-t border-black pt-3 text-[10px]">
-          <div>
-            <div className="font-bold underline">INSTRUKSI PEMBAYARAN:</div>
-            <div className="mt-1 text-[9px] space-y-1">
-              <div>1. Mohon transfer pembayaran ke rekening resmi di atas.</div>
-              <div>2. Cantumkan Nomor Invoice pada berita transfer bank.</div>
-              <div>3. Catatan: {invoice.notes || 'Pembayaran tepat waktu sangat dihargai.'}</div>
+          <div className="space-y-2">
+            <div>
+              <div className="font-bold underline">REKENING TRANSFER RESMI:</div>
+              <div className="mt-1 text-[9.5px] font-bold whitespace-pre-line leading-relaxed">
+                {company?.bank_account || '-'}
+              </div>
+            </div>
+            <div>
+              <div className="font-bold underline">INSTRUKSI PEMBAYARAN:</div>
+              <div className="mt-1 text-[9px] space-y-0.5">
+                <div>1. Mohon transfer pembayaran ke rekening resmi di atas.</div>
+                <div>2. Cantumkan Nomor Invoice pada berita transfer bank.</div>
+                <div>3. Catatan: {invoice.notes || 'Pembayaran tepat waktu sangat dihargai.'}</div>
+              </div>
             </div>
           </div>
 

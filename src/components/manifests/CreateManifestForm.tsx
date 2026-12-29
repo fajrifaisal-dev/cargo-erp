@@ -2,28 +2,55 @@
 
 import React, { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { createManifest } from '@/app/actions/manifests';
+import { createManifest, updateManifest } from '@/app/actions/manifests';
+import { ManifestShipment } from '@/types/database';
 import { ArrowLeft, Ship, Save } from 'lucide-react';
 import Link from 'next/link';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface CreateManifestFormProps {
   regions?: Array<{ city: string; province?: string }>;
+  initialManifest?: ManifestShipment;
 }
 
-export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
+export function CreateManifestForm({
+  regions = [],
+  initialManifest,
+}: CreateManifestFormProps) {
+  const isEdit = Boolean(initialManifest);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [manifestNumber, setManifestNumber] = useState('');
-  const [vendorName, setVendorName] = useState('PT. Meratus Line');
-  const [vesselName, setVesselName] = useState('');
-  const [destinationCity, setDestinationCity] = useState('Makassar');
-  const [departureDate, setDepartureDate] = useState(
-    new Date().toISOString().slice(0, 10)
+  const [manifestNumber, setManifestNumber] = useState(
+    initialManifest?.manifest_number || ''
   );
-  const [vendorCost, setVendorCost] = useState<number>(0);
+  const [vendorName, setVendorName] = useState(
+    initialManifest?.vendor_name || 'PT. Meratus Line'
+  );
+  const [vesselName, setVesselName] = useState(
+    initialManifest?.vessel_name || ''
+  );
+  const [destinationCity, setDestinationCity] = useState(
+    initialManifest?.destination_city || 'Makassar'
+  );
+  const [departureDate, setDepartureDate] = useState(
+    initialManifest?.departure_date
+      ? initialManifest.departure_date.slice(0, 10)
+      : new Date().toISOString().slice(0, 10)
+  );
+  const [vendorCost, setVendorCost] = useState<number>(
+    Number(initialManifest?.vendor_cost || 0)
+  );
+  const [plateNumber, setPlateNumber] = useState(
+    initialManifest?.plate_number || ''
+  );
+  const [driverName, setDriverName] = useState(
+    initialManifest?.driver_name || ''
+  );
+  const [helperName, setHelperName] = useState(
+    initialManifest?.helper_name || ''
+  );
 
   const cityOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -54,18 +81,43 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
 
     startTransition(async () => {
       try {
-        const created = await createManifest({
-          manifest_number: manifestNumber.trim() || undefined,
-          vendor_name: vendorName.trim(),
-          vessel_name: vesselName.trim() || undefined,
-          destination_city: destinationCity.trim(),
-          departure_date: departureDate,
-          vendor_cost: Number(vendorCost || 0),
-        });
+        if (isEdit && initialManifest) {
+          await updateManifest(initialManifest.id, {
+            manifest_number: manifestNumber.trim() || undefined,
+            vendor_name: vendorName.trim(),
+            vessel_name: vesselName.trim() || undefined,
+            destination_city: destinationCity.trim(),
+            departure_date: departureDate,
+            vendor_cost: Number(vendorCost || 0),
+            plate_number: plateNumber.trim() || undefined,
+            driver_name: driverName.trim() || undefined,
+            helper_name: helperName.trim() || undefined,
+          });
+          router.push(`/manifests/${initialManifest.id}`);
+          router.refresh();
+        } else {
+          const created = await createManifest({
+            manifest_number: manifestNumber.trim() || undefined,
+            vendor_name: vendorName.trim(),
+            vessel_name: vesselName.trim() || undefined,
+            destination_city: destinationCity.trim(),
+            departure_date: departureDate,
+            vendor_cost: Number(vendorCost || 0),
+            plate_number: plateNumber.trim() || undefined,
+            driver_name: driverName.trim() || undefined,
+            helper_name: helperName.trim() || undefined,
+          });
 
-        router.push(`/manifests/${created.id}`);
+          router.push(`/manifests/${created.id}`);
+        }
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat manifest');
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : isEdit
+              ? 'Gagal memperbarui manifest'
+              : 'Gagal membuat manifest'
+        );
       }
     });
   };
@@ -84,14 +136,16 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
       <div className="bg-white border border-slate-200 rounded-3xl px-5 py-3.5 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-2.5">
           <Link
-            href="/manifests"
+            href={isEdit && initialManifest ? `/manifests/${initialManifest.id}` : '/manifests'}
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 border border-slate-200"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <span className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
             <Ship className="w-4 h-4 text-brand" />
-            Buat Daftar Muat (DM) Pelayaran Baru
+            {isEdit
+              ? `Edit Daftar Muat (${initialManifest?.manifest_number})`
+              : 'Buat Daftar Muat (DM) Pelayaran Baru'}
           </span>
         </div>
 
@@ -101,7 +155,13 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
           className="flex items-center gap-1.5 px-4 h-9 rounded-xl bg-brand font-bold transition-colors shadow-sm disabled:opacity-50"
         >
           <Save className="w-3.5 h-3.5" />
-          <span>{isPending ? 'Menyimpan...' : 'Simpan Manifest'}</span>
+          <span>
+            {isPending
+              ? 'Menyimpan...'
+              : isEdit
+                ? 'Simpan Perubahan'
+                : 'Simpan Manifest'}
+          </span>
         </button>
       </div>
 
@@ -200,6 +260,52 @@ export function CreateManifestForm({ regions = [] }: CreateManifestFormProps) {
               placeholder="0"
               className={`${inputCls} tabular-nums`}
             />
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-slate-100">
+          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+            Informasi Armada Truk &amp; Kru (Opsional)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">
+                Nomor Polisi (Nopol)
+              </label>
+              <input
+                type="text"
+                value={plateNumber}
+                onChange={(e) => setPlateNumber(e.target.value)}
+                placeholder="Contoh: L 9123 UX"
+                className={`${inputCls} font-mono uppercase`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">
+                Nama Supir
+              </label>
+              <input
+                type="text"
+                value={driverName}
+                onChange={(e) => setDriverName(e.target.value)}
+                placeholder="Nama supir truk"
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">
+                Nama Kenek
+              </label>
+              <input
+                type="text"
+                value={helperName}
+                onChange={(e) => setHelperName(e.target.value)}
+                placeholder="Nama kenek truk"
+                className={inputCls}
+              />
+            </div>
           </div>
         </div>
       </div>

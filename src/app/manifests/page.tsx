@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Ship, Plus, Calendar } from 'lucide-react';
+import { Ship, Plus, Calendar, Trash2 } from 'lucide-react';
 import { getManifests } from '@/app/actions/manifests';
 import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { ControlPanel } from '@/components/layout/ControlPanel';
@@ -14,11 +14,13 @@ interface ManifestsPageProps {
     status?: string;
     dateFrom?: string;
     dateTo?: string;
+    view?: string;
   }>;
 }
 
 export default async function ManifestsPage({ searchParams }: ManifestsPageProps) {
   const params = await searchParams;
+  const isTrashView = params.view === 'trash';
   const hasActiveFilter = Boolean(
     params.search ||
       (params.status && params.status !== 'all') ||
@@ -30,6 +32,7 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
     status: params.status,
     dateFrom: params.dateFrom,
     dateTo: params.dateTo,
+    onlyDeleted: isTrashView,
   });
 
   return (
@@ -40,23 +43,38 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
         badge={`${manifests.length} Manifest`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ExportButtons
-              excelPath="/api/manifests/export"
-              pdfPath="/manifests/print-report"
-              filters={{
-                search: params.search,
-                status: params.status,
-                dateFrom: params.dateFrom,
-                dateTo: params.dateTo,
-              }}
-            />
             <Link
-              href="/manifests/new"
-              className="flex items-center gap-1.5 px-4 h-9 text-xs font-bold rounded-xl bg-brand transition-colors shadow-sm"
+              href={isTrashView ? '/manifests' : '/manifests?view=trash'}
+              className={`flex items-center gap-1.5 px-3 h-9 text-xs font-bold rounded-xl border transition-colors ${
+                isTrashView
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Buat Manifest Baru</span>
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{isTrashView ? 'Kembali ke DM Aktif' : 'Tong Sampah'}</span>
             </Link>
+            {!isTrashView && (
+              <>
+                <ExportButtons
+                  excelPath="/api/manifests/export"
+                  pdfPath="/manifests/print-report"
+                  filters={{
+                    search: params.search,
+                    status: params.status,
+                    dateFrom: params.dateFrom,
+                    dateTo: params.dateTo,
+                  }}
+                />
+                <Link
+                  href="/manifests/new"
+                  className="flex items-center gap-1.5 px-4 h-9 text-xs font-bold rounded-xl bg-brand transition-colors shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Buat Manifest Baru</span>
+                </Link>
+              </>
+            )}
           </div>
         }
       >
@@ -128,16 +146,22 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
           {manifests.length === 0 ? (
             <div className="p-12 text-center">
               <Ship className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <div className="text-sm font-bold text-gray-900">Belum ada Manifest Kapal</div>
-              <div className="text-xs text-slate-500 mt-1">
-                Buat manifest baru untuk mulai mengelompokkan STT ke pelayaran.
+              <div className="text-sm font-bold text-gray-900">
+                {isTrashView ? 'Tong Sampah Manifest Kosong' : 'Belum ada Manifest Kapal'}
               </div>
-              <Link
-                href="/manifests/new"
-                className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-brand shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5" /> Buat Manifest Sekarang
-              </Link>
+              <div className="text-xs text-slate-500 mt-1">
+                {isTrashView
+                  ? 'Daftar Muat yang dihapus sementara akan tampil di sini dan bisa dipulihkan kembali.'
+                  : 'Buat manifest baru untuk mulai mengelompokkan STT ke pelayaran.'}
+              </div>
+              {!isTrashView && (
+                <Link
+                  href="/manifests/new"
+                  className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 text-xs font-bold rounded-xl bg-brand shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Buat Manifest Sekarang
+                </Link>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -158,10 +182,24 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
                 <tbody className="divide-y divide-slate-100">
                   {manifests.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 px-4 font-mono font-bold text-brand">
-                        <Link href={`/manifests/${m.id}`} className="hover:underline">
+                      <td className="py-2.5 px-4">
+                        <Link
+                          href={`/manifests/${m.id}`}
+                          className="font-mono font-bold text-brand hover:underline"
+                        >
                           {m.manifest_number}
                         </Link>
+                        {m.updated_by_name && m.updated_at && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Diubah: {m.updated_by_name} •{' '}
+                            {new Intl.DateTimeFormat('id-ID', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }).format(new Date(m.updated_at))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-gray-900">
                         {m.vendor_name}
@@ -202,6 +240,7 @@ export default async function ManifestsPage({ searchParams }: ManifestsPageProps
                             manifestId={m.id}
                             manifestNumber={m.manifest_number}
                             currentStatus={m.status}
+                            isDeleted={isTrashView}
                           />
                         </div>
                       </td>

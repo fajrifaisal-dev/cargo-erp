@@ -102,27 +102,30 @@ export function CompanySettingsForm({ company }: CompanySettingsFormProps) {
 
           <div>
             <label className="block text-slate-600 font-semibold mb-1">
-              Rekening Pembayaran Resmi
+              Alamat Kantor Pusat / Operasional
             </label>
-            <input
-              type="text"
-              value={bankAccount}
-              onChange={(e) => setBankAccount(e.target.value)}
-              placeholder="Bank - No Rekening - a.n"
-              className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-gray-900 focus:outline-none focus:bg-white focus:border-brand"
+            <textarea
+              rows={2}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-gray-900 focus:outline-none focus:bg-white focus:border-brand"
             />
           </div>
         </div>
 
         <div>
           <label className="block text-slate-600 font-semibold mb-1">
-            Alamat Kantor Pusat / Operasional
+            Rekening Pembayaran Resmi{' '}
+            <span className="text-[10px] font-normal text-slate-400">
+              (Bisa lebih dari 1 rekening, tulis 1 baris per bank — tampil di Cetak Invoice)
+            </span>
           </label>
           <textarea
-            rows={2}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-gray-900 focus:outline-none focus:bg-white focus:border-brand"
+            rows={3}
+            value={bankAccount}
+            onChange={(e) => setBankAccount(e.target.value)}
+            placeholder={"Bank Mandiri : 140-00-xxxxxxx a.n. PT. Logistik Indonesia Jaya\nBank BNI : 0123-xxxxxxx a.n. PT. Logistik Indonesia Jaya"}
+            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-gray-900 focus:outline-none focus:bg-white focus:border-brand"
           />
         </div>
 

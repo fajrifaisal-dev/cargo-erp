@@ -16,7 +16,8 @@ export async function getMembers() {
     .from('members')
     .select('*')
     .eq('company_id', companyId)
-    .order('name', { ascending: true });
+    .order('name', { ascending: true })
+    .limit(5000);
 
   if (error) {
     console.warn('Warning fetching members:', formatSupabaseError(error));

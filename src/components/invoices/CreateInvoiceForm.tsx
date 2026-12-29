@@ -8,6 +8,7 @@ import { formatRupiah, formatDateIndo } from '@/lib/utils';
 import { ArrowLeft, Save, Receipt, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { TablePagination } from '@/components/ui/TablePagination';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface CreateInvoiceFormProps {
   members: Member[];
@@ -53,20 +54,77 @@ export function CreateInvoiceForm({
 
   // Filter Search & Pagination untuk Tabel Pilih Resi STT
   const [sttSearch, setSttSearch] = useState('');
+  const [showAllUnbilled, setShowAllUnbilled] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   const selectedMember = members.find((m) => m.id === memberId);
 
-  const availableShipments = useMemo(
+  const normalizeName = (val?: string | null) =>
+    (val || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+  const allUnbilledPool = useMemo(
     () =>
       unbilledShipments.filter(
-        (s) =>
-          s.member_id === memberId &&
-          (!s.invoice_id || (isEdit && s.invoice_id === initialInvoice?.id))
+        (s) => !s.invoice_id || (isEdit && s.invoice_id === initialInvoice?.id)
       ),
-    [unbilledShipments, memberId, isEdit, initialInvoice?.id]
+    [unbilledShipments, isEdit, initialInvoice?.id]
   );
+
+  const unbilledCountByMember = useMemo(() => {
+    const map = new Map<string, number>();
+    const memberIdByName = new Map<string, string>();
+    for (const m of members) {
+      const key = normalizeName(m.name);
+      if (key) memberIdByName.set(key, m.id);
+    }
+    for (const s of allUnbilledPool) {
+      const matchedIds = new Set<string>();
+      if (s.member_id) matchedIds.add(s.member_id);
+      const senderMatch = memberIdByName.get(normalizeName(s.sender_name));
+      if (senderMatch) matchedIds.add(senderMatch);
+      const receiverMatch = memberIdByName.get(normalizeName(s.receiver_name));
+      if (receiverMatch) matchedIds.add(receiverMatch);
+      for (const id of matchedIds) {
+        map.set(id, (map.get(id) || 0) + 1);
+      }
+    }
+    return map;
+  }, [allUnbilledPool, members]);
+
+  const memberOptions = useMemo(
+    () =>
+      members.map((m) => {
+        const count = unbilledCountByMember.get(m.id) || 0;
+        return {
+          value: m.id,
+          label: m.name,
+          subLabel: `${count > 0 ? `${count} STT siap tagih • ` : ''}TOP ${m.payment_term_days} hr${m.phone ? ` • ${m.phone}` : ''}`,
+        };
+      }),
+    [members, unbilledCountByMember]
+  );
+
+  const availableShipments = useMemo(() => {
+    if (showAllUnbilled) return allUnbilledPool;
+    const memberNameKey = normalizeName(selectedMember?.name);
+    return allUnbilledPool.filter((s) => {
+      if (isEdit && s.invoice_id === initialInvoice?.id) return true;
+      if (s.member_id === memberId) return true;
+      if (memberNameKey) {
+        if (normalizeName(s.sender_name) === memberNameKey) return true;
+        if (normalizeName(s.receiver_name) === memberNameKey) return true;
+      }
+      return false;
+    });
+  }, [
+    allUnbilledPool,
+    showAllUnbilled,
+    selectedMember?.name,
+    memberId,
+    isEdit,
+    initialInvoice?.id,
+  ]);
 
   const filteredShipments = useMemo(() => {
     const q = sttSearch.trim().toLowerCase();
@@ -74,6 +132,7 @@ export function CreateInvoiceForm({
     return availableShipments.filter((s) => {
       const hay = [
         s.receipt_number,
+        s.sender_name,
         s.receiver_name,
         s.destination_city,
         s.goods_description,
@@ -235,23 +294,24 @@ export function CreateInvoiceForm({
             <label className="block text-slate-600 font-semibold mb-1">
               Nama Member
             </label>
-            <select
-              value={memberId}
-              disabled={isEdit}
-              onChange={(e) => {
-                setMemberId(e.target.value);
-                setSelectedShipmentIds([]);
-                setSttSearch('');
-                setPage(1);
-              }}
-              className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-gray-900 font-semibold focus:outline-none focus:bg-white focus:border-brand disabled:opacity-70"
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            {isEdit ? (
+              <div className="h-9 px-3 bg-slate-100 border border-slate-200 rounded-xl text-gray-800 flex items-center font-semibold truncate">
+                {selectedMember?.name || '-'}
+              </div>
+            ) : (
+              <SearchableSelect
+                options={memberOptions}
+                value={memberId}
+                onChange={(nextId) => {
+                  setMemberId(nextId);
+                  setSelectedShipmentIds([]);
+                  setSttSearch('');
+                  setPage(1);
+                }}
+                placeholder="Cari & pilih nama member..."
+                searchPlaceholder="Ketik nama atau nomor HP member..."
+              />
+            )}
           </div>
 
           <div className="min-w-0">
@@ -303,32 +363,47 @@ export function CreateInvoiceForm({
             )}
           </div>
 
-          {availableShipments.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleSelectFiltered}
-                className="text-brand hover:underline font-bold text-xs"
-              >
-                {allFilteredSelected
-                  ? sttSearch
-                    ? 'Batalkan Hasil Cari'
-                    : 'Batalkan Semua'
-                  : sttSearch
-                  ? `Pilih Hasil Cari (${filteredShipments.length})`
-                  : `Pilih Semua (${availableShipments.length})`}
-              </button>
-              {selectedShipmentIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showAllUnbilled}
+                onChange={(e) => {
+                  setShowAllUnbilled(e.target.checked);
+                  setPage(1);
+                }}
+                className="w-3.5 h-3.5 rounded accent-brand"
+              />
+              <span>Tampilkan semua STT belum ditagih ({allUnbilledPool.length})</span>
+            </label>
+
+            {availableShipments.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedShipmentIds([])}
-                  className="text-rose-600 hover:underline font-semibold text-xs"
+                  onClick={toggleSelectFiltered}
+                  className="text-brand hover:underline font-bold text-xs"
                 >
-                  Bersihkan
+                  {allFilteredSelected
+                    ? sttSearch
+                      ? 'Batalkan Hasil Cari'
+                      : 'Batalkan Semua'
+                    : sttSearch
+                    ? `Pilih Hasil Cari (${filteredShipments.length})`
+                    : `Pilih Semua (${availableShipments.length})`}
                 </button>
-              )}
-            </div>
-          )}
+                {selectedShipmentIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedShipmentIds([])}
+                    className="text-rose-600 hover:underline font-semibold text-xs"
+                  >
+                    Bersihkan
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Search Input untuk Resi STT */}
@@ -342,7 +417,7 @@ export function CreateInvoiceForm({
                 setSttSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Cari No. STT, penerima, kota tujuan, atau jenis barang..."
+              placeholder="Cari No. STT, pengirim, penerima, kota tujuan, atau jenis barang..."
               className="w-full h-9 pl-8 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-brand"
             />
             {sttSearch && (
@@ -361,8 +436,22 @@ export function CreateInvoiceForm({
         )}
 
         {availableShipments.length === 0 ? (
-          <div className="p-8 text-center text-slate-500">
-            Tidak ada resi STT berstatus Invoice yang belum ditagihkan untuk member ini.
+          <div className="p-8 text-center text-slate-500 space-y-2.5">
+            <div>
+              Tidak ditemukan resi STT belum ditagih atas nama member ini (baik sebagai Member, Pengirim, maupun Penerima).
+            </div>
+            {!showAllUnbilled && allUnbilledPool.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAllUnbilled(true);
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-800 border border-slate-200 text-xs font-bold transition-colors"
+              >
+                Tampilkan Semua STT Belum Ditagih ({allUnbilledPool.length} Resi)
+              </button>
+            )}
           </div>
         ) : filteredShipments.length === 0 ? (
           <div className="p-8 text-center text-slate-500">

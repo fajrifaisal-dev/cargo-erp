@@ -70,11 +70,10 @@ export default async function PrintShipmentPage({
 
   return (
     <div className="bg-white text-black min-h-screen p-4 sm:p-6 font-sans text-[10.5px] leading-snug">
-      {/* CSS Khusus Half-A4 (210mm x 148mm) — Support Continuous Form Dot Matrix Epson LX-310 & Printer Biasa */}
+      {/* CSS Khusus Half-F4 / Dot Matrix Epson LX-310 — Tanpa @page size agar Chrome tidak auto-rotate 90 derajat (landscape) */}
       <style>{`
         @media print {
           @page {
-            size: 210mm 148mm;
             margin: 5mm 7mm;
           }
           body {
@@ -87,9 +86,24 @@ export default async function PrintShipmentPage({
             display: none !important;
           }
           .dot-matrix-sheet {
-            max-width: 100% !important;
-            margin: 0 !important;
+            width: 100% !important;
+            max-width: 201mm !important;
+            margin: 0 auto !important;
             padding: 0 !important;
+            font-family: Arial, Helvetica, sans-serif !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            color: #000000 !important;
+            -webkit-font-smoothing: none !important;
+          }
+          .dot-matrix-sheet * {
+            color: #000000 !important;
+            border-color: #000000 !important;
+          }
+          .dot-matrix-sheet .font-bold,
+          .dot-matrix-sheet .font-extrabold,
+          .dot-matrix-sheet .font-black {
+            font-weight: 800 !important;
           }
           .dot-bg {
             background: transparent !important;
@@ -99,42 +113,49 @@ export default async function PrintShipmentPage({
 
       {/* Print Controls (Hidden on Print) */}
       <div className="no-print max-w-4xl mx-auto mb-5 p-4 rounded-2xl bg-white border border-slate-200 text-gray-900 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div className="font-bold text-sm text-brand">
-          Cetak Surat Tanda Terima (Resi #{shipment.receipt_number})
+        <div>
+          <div className="font-bold text-sm text-brand">
+            Cetak Surat Tanda Terima (Resi #{shipment.receipt_number})
+          </div>
+          <div className="text-[11px] text-slate-500">
+            Format kertas: Setengah F4 (215 × 165 mm) — support Dot Matrix Epson LX-310 &amp; printer biasa.
+          </div>
         </div>
         <PrintButton label="Cetak Sekarang (Ctrl + P)" />
       </div>
 
       <div className="dot-matrix-sheet max-w-4xl mx-auto space-y-2">
         {/* Kop Surat Ringkas */}
-        <div className="flex items-center justify-between gap-3 pb-1 border-b border-black">
-          <div className="w-16 flex-shrink-0 flex items-center justify-start">
+        <div className="flex items-center justify-between gap-3 pb-1.5 border-b border-black">
+          <div className="w-20 flex-shrink-0 flex items-center justify-start">
             {company?.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={company.logo_url}
                 alt={companyName}
-                className="w-12 h-12 object-contain"
+                className="w-16 h-16 object-contain"
               />
             ) : (
-              <div className="w-11 h-11 border border-black flex items-center justify-center font-black text-sm">
+              <div className="w-14 h-14 border border-black flex items-center justify-center font-black text-base">
                 {companyName.slice(0, 3).toUpperCase()}
               </div>
             )}
           </div>
 
-          <div className="flex-1 text-center">
+          <div className="flex-1 text-center leading-snug">
             <div className="text-base font-black uppercase tracking-wide leading-tight">
               {companyName}
             </div>
             {companySub && (
-              <div className="text-[10px] font-bold tracking-wider">
+              <div className="text-[9.5px] font-bold tracking-wide">
                 {companySub}
               </div>
             )}
-            <div className="text-[9.5px] text-black">
-              {company?.address || 'Jl. Pesapen Kali No. 31, Surabaya'}
-              {company?.phone ? ` • Telp: ${company.phone}` : ''}
+            <div className="text-[8.8px] text-black mt-0.5 space-y-0.5">
+              {company?.address && (
+                <div className="whitespace-pre-line">{company.address}</div>
+              )}
+              {company?.phone && <div>Telp / Hotline : {company.phone}</div>}
             </div>
           </div>
 
@@ -348,8 +369,25 @@ export default async function PrintShipmentPage({
                     <span>{formatRupiah(shipment.other_cost)}</span>
                   </div>
                 )}
+                <div className="flex justify-between font-bold border-t border-dotted border-black pt-0.5 mt-0.5">
+                  <span>{Number(shipment.tax_amount || 0) > 0 ? 'Subtotal (DPP):' : 'Subtotal:'}</span>
+                  <span>
+                    {formatRupiah(
+                      Number(shipment.shipping_cost || 0) +
+                        Number(shipment.packing_cost || 0) +
+                        Number(shipment.insurance_cost || 0) +
+                        Number(shipment.other_cost || 0)
+                    )}
+                  </span>
+                </div>
+                {Number(shipment.tax_amount || 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span>PPN ({Number(shipment.tax_rate || 0)}%):</span>
+                    <span>{formatRupiah(Number(shipment.tax_amount || 0))}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-black text-[11px] border-t border-black pt-0.5 mt-0.5">
-                  <span>TOTAL HARGA:</span>
+                  <span>TOTAL TAGIHAN:</span>
                   <span>{formatRupiah(shipment.total_bill)}</span>
                 </div>
               </div>
